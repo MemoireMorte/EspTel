@@ -2,6 +2,8 @@
 
 #include "Json.h"
 
+#include "../Langue/Langue.h"
+
 namespace json {
 
 void chaine(String& out, const char* s) {
@@ -59,7 +61,7 @@ class Lecteur {
 
   // Chaîne décodée sur place : renvoie son début, terminé par un zéro.
   char* chaine() {
-    if (!attendre('"', "guillemet attendu")) return nullptr;
+    if (!attendre('"', tr("guillemet attendu", "quote expected", "aanhalingsteken verwacht"))) return nullptr;
     char* debut = _p;
     char* w = _p;
     while (*_p && *_p != '"') {
@@ -87,7 +89,7 @@ class Lecteur {
             else if (h >= 'a' && h <= 'f') v |= unsigned(h - 'a' + 10);
             else if (h >= 'A' && h <= 'F') v |= unsigned(h - 'A' + 10);
             else {
-              echec("\\u incorrect");
+              echec(tr("\\u incorrect", "wrong \\u", "onjuiste \\u"));
               return nullptr;
             }
           }
@@ -106,12 +108,12 @@ class Lecteur {
           break;
         }
         default:
-          echec("échappement inconnu");
+          echec(tr("échappement inconnu", "unknown escape", "onbekende escape"));
           return nullptr;
       }
     }
     if (*_p != '"') {
-      echec("chaîne non terminée");
+      echec(tr("chaîne non terminée", "unterminated string", "onafgesloten string"));
       return nullptr;
     }
     ++_p;
@@ -152,13 +154,13 @@ class Lecteur {
     if (*_p == '-' || (*_p >= '0' && *_p <= '9')) {
       char* fin = nullptr;
       const double d = strtod(_p, &fin);
-      if (fin == _p) return echec("nombre incorrect");
+      if (fin == _p) return echec(tr("nombre incorrect", "wrong number", "onjuist getal"));
       _p = fin;
       v.type = Valeur::Type::Nombre;
       v.nombre = long(d);
       return true;
     }
-    return echec("valeur attendue");
+    return echec(tr("valeur attendue", "value expected", "waarde verwacht"));
   }
 
   // Saute un objet ou un tableau entier.
@@ -168,12 +170,12 @@ class Lecteur {
     if (prendre(fermant)) return true;
     for (;;) {
       if (ouvrant == '{') {
-        if (!chaine() || !attendre(':', "« : » attendu")) return false;
+        if (!chaine() || !attendre(':', tr("« : » attendu", "\":\" expected", "\":\" verwacht"))) return false;
       }
       Valeur v;
       if (!valeur(v)) return false;
       if (prendre(fermant)) return true;
-      if (!attendre(',', "« , » attendue")) return false;
+      if (!attendre(',', tr("« , » attendue", "\",\" expected", "\",\" verwacht"))) return false;
     }
   }
 
@@ -195,7 +197,7 @@ bool lireObjets(char* texte, const char* tableau, const std::function<void()>& d
   Lecteur l(texte);
   auto rendre = [&](bool ok) {
     if (!ok) {
-      *erreur = l.erreur ? l.erreur : "JSON incorrect";
+      *erreur = l.erreur ? l.erreur : tr("JSON incorrect", "invalid JSON", "ongeldige JSON");
       *position = l.position();
     }
     return ok;
@@ -205,40 +207,40 @@ bool lireObjets(char* texte, const char* tableau, const std::function<void()>& d
   if (l.prendre('{')) {
     bool trouve = false;
     while (!trouve) {
-      if (l.voir('}')) return rendre(l.echec("tableau des services absent"));
+      if (l.voir('}')) return rendre(l.echec(tr("tableau des services absent", "services array missing", "services-array ontbreekt")));
       char* cle = l.chaine();
-      if (!cle || !l.attendre(':', "« : » attendu")) return rendre(false);
+      if (!cle || !l.attendre(':', tr("« : » attendu", "\":\" expected", "\":\" verwacht"))) return rendre(false);
       if (strcmp(cle, tableau) == 0 && l.voir('[')) {
         trouve = true;
         break;
       }
       Valeur v;
       if (!l.valeur(v)) return rendre(false);
-      if (!l.prendre(',') && !l.voir('}')) return rendre(l.echec("« , » attendue"));
+      if (!l.prendre(',') && !l.voir('}')) return rendre(l.echec(tr("« , » attendue", "\",\" expected", "\",\" verwacht")));
     }
   } else if (!l.voir('[')) {
-    return rendre(l.echec("objet ou tableau attendu"));
+    return rendre(l.echec(tr("objet ou tableau attendu", "object or array expected", "object of array verwacht")));
   }
 
   l.prendre('[');
   if (l.prendre(']')) return rendre(true);
   for (;;) {
-    if (!l.attendre('{', "objet attendu")) return rendre(false);
+    if (!l.attendre('{', tr("objet attendu", "object expected", "object verwacht"))) return rendre(false);
     debut();
     if (!l.prendre('}')) {
       for (;;) {
         char* cle = l.chaine();
-        if (!cle || !l.attendre(':', "« : » attendu")) return rendre(false);
+        if (!cle || !l.attendre(':', tr("« : » attendu", "\":\" expected", "\":\" verwacht"))) return rendre(false);
         Valeur v;
         if (!l.valeur(v)) return rendre(false);
         champ(cle, v);
         if (l.prendre('}')) break;
-        if (!l.attendre(',', "« , » attendue")) return rendre(false);
+        if (!l.attendre(',', tr("« , » attendue", "\",\" expected", "\",\" verwacht"))) return rendre(false);
       }
     }
     fin();
     if (l.prendre(']')) break;
-    if (!l.attendre(',', "« , » attendue")) return rendre(false);
+    if (!l.attendre(',', tr("« , » attendue", "\",\" expected", "\",\" verwacht"))) return rendre(false);
   }
   // Le reste de la racine n'intéresse pas l'import.
   return rendre(true);

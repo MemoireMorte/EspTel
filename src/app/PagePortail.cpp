@@ -32,33 +32,37 @@ void PagePortail::entrer(pages::Moteur& mo) {
 
 void PagePortail::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
-  charte::bandeau(m, "PORTAIL WEB");
+  charte::bandeau(m, tr("PORTAIL WEB", "WEB PORTAL", "WEBPORTAAL"));
   _version = portail::version();
   _barre = -1;
   majAffichee = portail::Maj::Aucune;
 
   if (!portail::ouvert()) {
-    charte::texte(m, 2, 8, "Le WiFi n'est pas connecté.");
-    charte::texte(m, 2, 10, "Le portail s'ouvrira dès que la");
-    charte::texte(m, 2, 11, "liaison sera établie (Sommaire, 3).");
+    charte::texte(m, 2, 8, tr("Le WiFi n'est pas connecté.", "WiFi is not connected.", "WiFi is niet verbonden."));
+    charte::texte(m, 2, 10, tr("Le portail s'ouvrira dès que la", "The portal will open as soon as the",
+                               "Het portaal opent zodra de"));
+    charte::texte(m, 2, 11, tr("liaison sera établie (Sommaire, 3).", "link is up (main menu, 3).",
+                               "verbinding er is (hoofdmenu, 3)."));
   } else {
-    charte::texte(m, 2, 6, "Depuis un navigateur sur le même");
-    charte::texte(m, 2, 7, "réseau WiFi, ouvrez :");
+    charte::texte(m, 2, 6, tr("Depuis un navigateur sur le même", "From a browser on the same",
+                              "Open in een browser op hetzelfde"));
+    charte::texte(m, 2, 7, tr("réseau WiFi, ouvrez :", "WiFi network, open:", "WiFi-netwerk:"));
     charte::grand(m, 2, 9, portail::adresse().c_str());
     m.newXY(2, 10);
     m.attributs(charte::kLibelle);
-    m.print("ou ");
+    m.print(tr("ou ", "or ", "of "));
     m.attributs(charte::kValeur);
     m.print("http://");
     m.print(portail::kNomHote);
     m.print(".local");
-    charte::ligneInfo(m, 12, "Identifiant", portail::kIdentifiant);
+    charte::ligneInfo(m, 12, tr("Identifiant", "User name", "Gebruiker"), portail::kIdentifiant);
     charte::ligneInfo(m, 13, "Code", portail::code());
     dessinerActivite(mo);
   }
 
   charte::filet(m, 21);
-  charte::texte(m, 2, charte::kRangeeInvite, "Fermé dès que vous quittez la page", charte::kLibelle);
+  charte::texte(m, 2, charte::kRangeeInvite, tr("Fermé dès que vous quittez la page", "Closed as soon as you leave this page",
+                                                "Gesloten zodra u de pagina verlaat"), charte::kLibelle);
   charte::rappel(m);
 }
 
@@ -67,7 +71,7 @@ void PagePortail::dessinerActivite(pages::Moteur& mo) {
   const portail::Maj etat = portail::maj();
 
   if (etat == portail::Maj::Aucune) {
-    charte::texte(m, 2, kRangeeActivite, "Activité", charte::kLibelle);
+    charte::texte(m, 2, kRangeeActivite, tr("Activité", "Activity", "Activiteit"), charte::kLibelle);
     for (int i = 0; i < portail::kLignesJournal; ++i) {
       charte::texte(m, 2, kRangeeActivite + 1 + i, portail::journal(i));
       m.cancel();
@@ -79,7 +83,7 @@ void PagePortail::dessinerActivite(pages::Moteur& mo) {
   if (_barre < 0) {
     for (int r = kRangeeActivite; r <= kRangeeEtatMaj; ++r) charte::effacer(m, 1, r);
     char t[40];
-    snprintf(t, sizeof(t), "Mise à jour depuis %s", portail::majSource());
+    snprintf(t, sizeof(t), tr("Mise à jour depuis %s", "Update from %s", "Update vanaf %s"), portail::majSource());
     charte::texte(m, 2, kRangeeActivite, t, charte::kTitre);
     // Le fond de la barre en bleu (gris foncé sur un écran monochrome).
     m.newXY(kColBarre, kRangeeBarre);
@@ -109,14 +113,16 @@ void PagePortail::dessinerActivite(pages::Moteur& mo) {
     charte::effacer(m, 1, kRangeeEtatMaj);
     switch (etat) {
       case portail::Maj::EnCours:
-        charte::texte(m, 2, kRangeeEtatMaj, "Ne coupez pas l'alimentation", CARACTERE_ROUGE);
+        charte::texte(m, 2, kRangeeEtatMaj, tr("Ne coupez pas l'alimentation", "Do not switch off the power",
+                                               "Schakel de stroom niet uit"), CARACTERE_ROUGE);
         break;
       case portail::Maj::Reussie:
-        charte::texte(m, 2, kRangeeEtatMaj, "Réussie : redémarrage...", CARACTERE_VERT);
+        charte::texte(m, 2, kRangeeEtatMaj, tr("Réussie : redémarrage...", "Done: restarting...", "Gelukt: herstarten..."),
+                      CARACTERE_VERT);
         break;
       case portail::Maj::Echouee: {
         char t[48];
-        snprintf(t, sizeof(t), "Refusée : %.26s", portail::majErreur());
+        snprintf(t, sizeof(t), tr("Refusée : %.26s", "Refused: %.26s", "Geweigerd: %.26s"), portail::majErreur());
         charte::texte(m, 2, kRangeeEtatMaj, t, CARACTERE_ROUGE);
         break;
       }
@@ -132,6 +138,10 @@ void PagePortail::tic(pages::Moteur& mo) {
     if (portail::ouvrir(mo.io())) mo.reafficher();
     return;
   }
+  if (portail::langueAChange()) {
+    mo.reafficher();
+    return;
+  }
   if (portail::version() != _version) {
     _version = portail::version();
     dessinerActivite(mo);
@@ -139,17 +149,43 @@ void PagePortail::tic(pages::Moteur& mo) {
 }
 
 const char* PagePortail::aide() const {
-  return "Le portail règle EspTel depuis un\n"
-         "ordinateur ou un téléphone :\n"
-         "annuaire (fiches, import, export\n"
-         "JSON), réglages, réseaux WiFi et\n"
-         "mise à jour du firmware.\n"
-         "\n"
-         "Le navigateur demande\n"
-         "l'identifiant et le code affichés.\n"
-         "Le code change à chaque ouverture.\n"
-         "\n"
-         "L'IDE Arduino voit aussi l'ESP32\n"
-         "comme port réseau esptel ; le mot\n"
-         "de passe est le même code.";
+  return tr("Le portail règle EspTel depuis un\n"
+            "ordinateur ou un téléphone :\n"
+            "annuaire (fiches, import, export\n"
+            "JSON), réglages, réseaux WiFi et\n"
+            "mise à jour du firmware.\n"
+            "\n"
+            "Le navigateur demande\n"
+            "l'identifiant et le code affichés.\n"
+            "Le code change à chaque ouverture.\n"
+            "\n"
+            "L'IDE Arduino voit aussi l'ESP32\n"
+            "comme port réseau esptel ; le mot\n"
+            "de passe est le même code.",
+            "The portal sets up EspTel from a\n"
+            "computer or a phone: directory\n"
+            "(entries, JSON import, export),\n"
+            "settings, WiFi networks and\n"
+            "firmware update.\n"
+            "\n"
+            "The browser asks for the user\n"
+            "name and code shown here.\n"
+            "The code changes at each opening.\n"
+            "\n"
+            "The Arduino IDE also sees the\n"
+            "ESP32 as network port esptel;\n"
+            "the password is the same code.",
+            "Het portaal stelt EspTel in vanaf\n"
+            "een computer of telefoon: gids\n"
+            "(fiches, JSON-import, export),\n"
+            "instellingen, WiFi-netwerken en\n"
+            "firmware-update.\n"
+            "\n"
+            "De browser vraagt de getoonde\n"
+            "gebruikersnaam en code.\n"
+            "De code wijzigt bij elke opening.\n"
+            "\n"
+            "De Arduino IDE ziet de ESP32 ook\n"
+            "als netwerkpoort esptel; het\n"
+            "wachtwoord is dezelfde code.");
 }

@@ -2,6 +2,8 @@
 
 #include "Appel.h"
 
+#include "../Langue/Langue.h"
+
 #include "Cles.h"
 #include "Hotes.h"
 #include "Reseau.h"
@@ -385,7 +387,7 @@ Pas etapeSsh() {
     ssh = static_cast<ses::SessionAuth*>(session);
     const bool ouverte = ssh->transport(cible);
     if (demandeAbandon) {
-      terminer(false, "abandon");
+      terminer(false, tr("abandon", "cancelled", "afgebroken"));
       return Pas::Fini;
     }
     if (!ouverte) {
@@ -396,14 +398,15 @@ Pas etapeSsh() {
     strlcpy(typeCleHote, ssh->typeCle(), sizeof(typeCleHote));
     strlcpy(empreinteHote, ssh->empreinte(), sizeof(empreinteHote));
     if (!empreinteHote[0]) {
-      terminer(false, "clé de l'hôte illisible");
+      terminer(false, tr("clé de l'hôte illisible", "host key unreadable", "hostsleutel onleesbaar"));
       return Pas::Fini;
     }
     switch (hotes::verifier(ficheCourante.hote, cible.portEffectif(), empreinteHote)) {
       case hotes::Verdict::Change:
         changee = true;
         DEBUG_UART.printf("[Appel] %s : clé changée, %s\n", ficheCourante.code, empreinteHote);
-        terminer(false, "la clé de l'hôte a changé : appel bloqué");
+        terminer(false, tr("la clé de l'hôte a changé : appel bloqué", "the host key changed: call blocked",
+                           "de hostsleutel is gewijzigd: oproep geblokkeerd"));
         return Pas::Fini;
       case hotes::Verdict::Inconnu:
         attendre(Phase::Cle);
@@ -422,7 +425,7 @@ Pas etapeSsh() {
       const ses::SessionAuth::Auth a = ssh->authentifierCle(cible);
       cible.clePrivee = "";
       if (demandeAbandon) {
-        terminer(false, "abandon");
+        terminer(false, tr("abandon", "cancelled", "afgebroken"));
         return Pas::Fini;
       }
       if (a == ses::SessionAuth::Auth::Ok) {
@@ -449,13 +452,13 @@ Pas etapeSsh() {
   }
   const ses::SessionAuth::Auth a = ssh->authentifier(cible);
   if (demandeAbandon) {
-    terminer(false, "abandon");
+    terminer(false, tr("abandon", "cancelled", "afgebroken"));
     return Pas::Fini;
   }
   if (a == ses::SessionAuth::Auth::Refusee) {
     cible.motDePasse = "";
     if (essais >= kEssaisMax) {
-      terminer(false, "mot de passe refusé");
+      terminer(false, tr("mot de passe refusé", "password refused", "wachtwoord geweigerd"));
       return Pas::Fini;
     }
     if (essais == 0) essais = 1;  // le mot de passe de la fiche comptait pour un essai
@@ -483,7 +486,8 @@ bool reconnecter() {
   DEBUG_UART.printf("[Appel] %s : %s, reconnexion\n", ficheCourante.code, session->erreur());
   for (int i = 0; i < kReconnexionsMax; ++i) {
     char t[40];
-    snprintf(t, sizeof(t), "Liaison perdue : reconnexion %d/%d", i + 1, kReconnexionsMax);
+    snprintf(t, sizeof(t), tr("Liaison perdue : reconnexion %d/%d", "Link lost: reconnecting %d/%d",
+                              "Verbinding weg: herverbinden %d/%d"), i + 1, kReconnexionsMax);
     io->ligneService(t);
     const uint32_t debut = millis();
     while (millis() - debut < kAttentesMs[i]) {
@@ -515,7 +519,7 @@ Pas etape() {
       session = creerSession(ficheCourante.proto);
       const bool ouverte = session->connecter(cible);
       if (demandeAbandon) {
-        terminer(false, "abandon");
+        terminer(false, tr("abandon", "cancelled", "afgebroken"));
         return Pas::Fini;
       }
       if (!ouverte) {
@@ -529,16 +533,17 @@ Pas etape() {
     case Phase::Cle:
     case Phase::Motdepasse: {
       if (demandeAbandon) {
-        terminer(false, "abandon");
+        terminer(false, tr("abandon", "cancelled", "afgebroken"));
         return Pas::Fini;
       }
       if (reponse < 0) {
         if (millis() - attenteDepuis < kDelaiReponseMs) return Pas::Attendre;
-        terminer(false, "pas de réponse, appel abandonné");
+        terminer(false, tr("pas de réponse, appel abandonné", "no answer, call given up", "geen antwoord, oproep gestopt"));
         return Pas::Fini;
       }
       if (reponse == 0) {
-        terminer(false, phaseCourante == Phase::Cle ? "clé de l'hôte refusée" : "identification annulée");
+        terminer(false, phaseCourante == Phase::Cle ? tr("clé de l'hôte refusée", "host key refused", "hostsleutel geweigerd")
+                                                    : tr("identification annulée", "login cancelled", "aanmelden geannuleerd"));
         return Pas::Fini;
       }
       if (phaseCourante == Phase::Cle) {
@@ -568,8 +573,12 @@ Pas etape() {
         duree = (millis() - debutSession) / 1000;
         char pourquoi[96];
         if (finPendantReconnexion) strlcpy(pourquoi, "CONNEXION/FIN", sizeof(pourquoi));
-        else if (reconnexions) snprintf(pourquoi, sizeof(pourquoi), "%.60s, après %d reconnexion%s", session->erreur(), reconnexions,
-                                    reconnexions > 1 ? "s" : "");
+        else if (reconnexions) {
+          snprintf(pourquoi, sizeof(pourquoi),
+                   reconnexions > 1 ? tr("%.60s, après %d reconnexions", "%.60s, after %d reconnections", "%.60s, na %d herverbindingen")
+                                    : tr("%.60s, après %d reconnexion", "%.60s, after %d reconnection", "%.60s, na %d herverbinding"),
+                   session->erreur(), reconnexions);
+        }
         else strlcpy(pourquoi, session->erreur(), sizeof(pourquoi));
         restaurerEcran();
         terminer(true, pourquoi);
@@ -672,17 +681,17 @@ void lancer(const annuaire::Fiche& f, int i) {
                     cible.portEffectif(), f.chemin);
 
   if (reseau::etat() != reseau::Etat::Connecte) {
-    terminer(false, "WiFi non connecté");
+    terminer(false, tr("WiFi non connecté", "WiFi not connected", "WiFi niet verbonden"));
     return;
   }
 #ifndef SIMULATEUR
   if (!pile) {
-    terminer(false, "mémoire insuffisante");
+    terminer(false, tr("mémoire insuffisante", "not enough memory", "onvoldoende geheugen"));
     return;
   }
   tache = xTaskCreateStaticPinnedToCore(tacheAppel, "appel", APPEL_PILE, nullptr, 2, pile, &tcb,
                                         ARDUINO_RUNNING_CORE);
-  if (!tache) terminer(false, "tâche impossible à créer");
+  if (!tache) terminer(false, tr("tâche impossible à créer", "cannot create task", "taak niet aan te maken"));
 #endif
 }
 

@@ -124,7 +124,7 @@ void rappel(Minitel& m, bool suite) {
   m.print(" ");
   touche(m, "SOMMAIRE");
   m.attributs(kLibelle);
-  m.print(suite ? " " : "  Aide ");
+  m.print(suite ? " " : tr("  Aide ", "  Help ", "  Hulp "));
   touche(m, "GUIDE");
 }
 

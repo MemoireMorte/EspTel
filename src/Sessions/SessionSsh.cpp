@@ -1,4 +1,5 @@
 #include "SessionSsh.h"
+#include "../Langue/Langue.h"
 
 // libssh_esp32.h d'abord : c'est lui qui fait trouver la bibliothèque par l'IDE Arduino.
 #include <libssh_esp32.h>
@@ -22,7 +23,7 @@ bool SessionSsh::transport(const Cible& cible) {
 
   _session = ssh_new();
   if (_session == nullptr) {
-    definirErreur("mémoire insuffisante (ssh_new)");
+    definirErreur(tr("mémoire insuffisante (ssh_new)", "not enough memory (ssh_new)", "onvoldoende geheugen (ssh_new)"));
     return false;
   }
   const int port = cible.portEffectif();
@@ -47,13 +48,13 @@ bool SessionSsh::ouvrirShell(const Cible& cible) {
   if (_session == nullptr) return false;
   _canal = ssh_channel_new(_session);
   if (_canal == nullptr || ssh_channel_open_session(_canal) != SSH_OK) {
-    definirErreur("ouverture du canal : %s", ssh_get_error(_session));
+    definirErreur(tr("ouverture du canal : %s", "opening the channel: %s", "kanaal openen: %s"), ssh_get_error(_session));
     fermer();
     return false;
   }
   if (ssh_channel_request_pty_size(_canal, "vt100", cible.colonnes, cible.lignes) != SSH_OK ||
       ssh_channel_request_shell(_canal) != SSH_OK) {
-    definirErreur("pty/shell : %s", ssh_get_error(_session));
+    definirErreur(tr("pty/shell : %s", "pty/shell: %s", "pty/shell: %s"), ssh_get_error(_session));
     fermer();
     return false;
   }
@@ -96,10 +97,10 @@ SessionAuth::Auth SessionSsh::authentifier(const Cible& cible) {
   }
   if (rc == SSH_AUTH_SUCCESS) return Auth::Ok;
   if (rc == SSH_AUTH_ERROR || ssh_is_connected(_session) == 0) {
-    definirErreur("connexion perdue pendant l'identification");
+    definirErreur(tr("connexion perdue pendant l'identification", "connection lost during login", "verbinding verloren tijdens aanmelden"));
     return Auth::Erreur;
   }
-  definirErreur("mot de passe refusé pour %s", cible.utilisateur.c_str());
+  definirErreur(tr("mot de passe refusé pour %s", "password refused for %s", "wachtwoord geweigerd voor %s"), cible.utilisateur.c_str());
   return Auth::Refusee;
 }
 
@@ -107,17 +108,17 @@ SessionAuth::Auth SessionSsh::authentifierCle(const Cible& cible) {
   if (_session == nullptr) return Auth::Erreur;
   ssh_key cle = nullptr;
   if (ssh_pki_import_privkey_base64(cible.clePrivee.c_str(), nullptr, nullptr, nullptr, &cle) != SSH_OK) {
-    definirErreur("clé privée illisible");
+    definirErreur(tr("clé privée illisible", "private key unreadable", "privésleutel onleesbaar"));
     return Auth::Refusee;
   }
   const int rc = ssh_userauth_publickey(_session, nullptr, cle);
   ssh_key_free(cle);
   if (rc == SSH_AUTH_SUCCESS) return Auth::Ok;
   if (rc == SSH_AUTH_ERROR || ssh_is_connected(_session) == 0) {
-    definirErreur("connexion perdue pendant l'identification");
+    definirErreur(tr("connexion perdue pendant l'identification", "connection lost during login", "verbinding verloren tijdens aanmelden"));
     return Auth::Erreur;
   }
-  definirErreur("clé refusée pour %s", cible.utilisateur.c_str());
+  definirErreur(tr("clé refusée pour %s", "key refused for %s", "sleutel geweigerd voor %s"), cible.utilisateur.c_str());
   return Auth::Refusee;
 }
 
@@ -127,7 +128,7 @@ int SessionSsh::lire(uint8_t* buf, size_t taille) {
   if (n > 0) return n;
   if (n < 0 || ssh_channel_is_eof(_canal) || !ssh_channel_is_open(_canal)) {
     if (n == SSH_ERROR) definirErreur("%s", ssh_get_error(_session));
-    else definirErreur("fermée par le serveur");
+    else definirErreur(tr("fermée par le serveur", "closed by the server", "gesloten door de server"));
     return -1;
   }
   return 0;

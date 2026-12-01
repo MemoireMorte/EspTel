@@ -2,6 +2,8 @@
 
 #include "Annuaire.h"
 
+#include "../Langue/Langue.h"
+
 #include <Preferences.h>
 
 #include "Cles.h"
@@ -225,9 +227,9 @@ const char* abregeProtocole(ses::Protocole p) {
 
 const char* nomAffichage(Affichage a) {
   switch (a) {
-    case Affichage::Videotex: return "Vidéotex brut";
-    case Affichage::Texte40: return "Texte 40 colonnes";
-    case Affichage::Texte80: return "Texte 80 colonnes";
+    case Affichage::Videotex: return tr("Vidéotex brut", "Raw Videotex", "Ruwe Videotex");
+    case Affichage::Texte40: return tr("Texte 40 colonnes", "Text 40 columns", "Tekst 40 kolommen");
+    case Affichage::Texte80: return tr("Texte 80 colonnes", "Text 80 columns", "Tekst 80 kolommen");
   }
   return "?";
 }
@@ -277,21 +279,21 @@ bool lireAdresse(const char* adresse, Fiche& f, bool avance, const char** erreur
   const char* deuxPoints = static_cast<const char*>(memchr(adresse, ':', size_t(finHote - adresse)));
   const char* finNom = deuxPoints ? deuxPoints : finHote;
   if (finNom == adresse) {
-    *erreur = "Adresse vide";
+    *erreur = tr("Adresse vide", "Empty address", "Leeg adres");
     return false;
   }
   strlcpy(f.hote, adresse, min(size_t(finNom - adresse) + 1, sizeof(f.hote)));
   if (deuxPoints) {
     const long port = strtol(deuxPoints + 1, nullptr, 10);
     if (port <= 0 || port > 65535) {
-      *erreur = "Port incorrect";
+      *erreur = tr("Port incorrect", "Wrong port", "Onjuiste poort");
       return false;
     }
     f.port = uint16_t(port);
   }
   strlcpy(f.chemin, barre ? barre : "/", sizeof(f.chemin));
   if (f.proto == ses::Protocole::Ssh && !f.utilisateur[0]) {
-    *erreur = "SSH : utilisateur@hote";
+    *erreur = tr("SSH : utilisateur@hote", "SSH: user@host", "SSH: gebruiker@host");
     return false;
   }
   f.affichage = affichageParDefaut(f.proto, avance);
@@ -353,19 +355,30 @@ bool lireAffichage(const char* cle, Affichage& a) {
 
 const char* verifier(Fiche& f, int i) {
   for (char* c = f.code; *c; ++c) *c = char(toupper(static_cast<unsigned char>(*c)));
-  if (!f.code[0]) return "Code manquant";
+  if (!f.code[0]) return tr("Code manquant", "Missing code", "Code ontbreekt");
   for (const char* c = f.code; *c; ++c) {
-    if (*c <= ' ' || *c > '~') return "Code : lettres et chiffres, sans espace ni accent";
+    if (*c <= ' ' || *c > '~') {
+      return tr("Code : lettres et chiffres, sans espace ni accent", "Code: letters and digits, no space or accent",
+                "Code: letters en cijfers, zonder spatie of accent");
+    }
   }
-  if (!f.code[1] && f.code[0] >= '1' && f.code[0] <= '9') return "Un chiffre seul est une rubrique du Sommaire";
+  if (!f.code[1] && f.code[0] >= '1' && f.code[0] <= '9') {
+    return tr("Un chiffre seul est une rubrique du Sommaire", "A single digit is a main menu section",
+              "Eén cijfer is een rubriek van het hoofdmenu");
+  }
   const int deja = chercher(f.code);
-  if (deja >= 0 && deja != i) return "Code déjà pris par un autre service";
+  if (deja >= 0 && deja != i) {
+    return tr("Code déjà pris par un autre service", "Code already used by another service",
+              "Code al gebruikt door een andere dienst");
+  }
   if (!f.nom[0]) strlcpy(f.nom, f.code, sizeof(f.nom));
-  if (!f.hote[0]) return "Adresse manquante";
+  if (!f.hote[0]) return tr("Adresse manquante", "Missing address", "Adres ontbreekt");
   if (!f.chemin[0]) strlcpy(f.chemin, "/", sizeof(f.chemin));
-  if (f.pingS > 600) return "Ping : 0 à 600 s";
-  if (f.proto == ses::Protocole::Ssh && !f.utilisateur[0]) return "SSH : utilisateur manquant";
-  if (f.cle[0] && !cles::nomValide(f.cle)) return "Clé SSH : nom incorrect";
+  if (f.pingS > 600) return tr("Ping : 0 à 600 s", "Ping: 0 to 600 s", "Ping: 0 tot 600 s");
+  if (f.proto == ses::Protocole::Ssh && !f.utilisateur[0]) {
+    return tr("SSH : utilisateur manquant", "SSH: missing user", "SSH: gebruiker ontbreekt");
+  }
+  if (f.cle[0] && !cles::nomValide(f.cle)) return tr("Clé SSH : nom incorrect", "SSH key: wrong name", "SSH-sleutel: onjuiste naam");
   return nullptr;
 }
 
@@ -434,7 +447,7 @@ bool importer(char* texte, bool remplacerTout, BilanImport& bilan) {
   const size_t longueur = strlen(texte);
   char* copie = static_cast<char*>(malloc(longueur + 1));
   if (!copie) {
-    bilan.erreur = "mémoire insuffisante";
+    bilan.erreur = tr("mémoire insuffisante", "not enough memory", "onvoldoende geheugen");
     return false;
   }
   memcpy(copie, texte, longueur + 1);
@@ -492,8 +505,8 @@ bool importer(char* texte, bool remplacerTout, BilanImport& bilan) {
   };
   auto fin = [&] {
     const int deja = chercher(f.code);
-    const char* pourquoi = incorrecte ? "valeur incorrecte" : verifier(f, deja);
-    if (!pourquoi && deja < 0 && nb == kMax) pourquoi = "annuaire plein";
+    const char* pourquoi = incorrecte ? tr("valeur incorrecte", "wrong value", "onjuiste waarde") : verifier(f, deja);
+    if (!pourquoi && deja < 0 && nb == kMax) pourquoi = tr("annuaire plein", "directory full", "gids vol");
     if (pourquoi) {
       if (!bilan.refusees) snprintf(bilan.premierRefus, sizeof(bilan.premierRefus), "%s : %s", f.code[0] ? f.code : "?", pourquoi);
       ++bilan.refusees;

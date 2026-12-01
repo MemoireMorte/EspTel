@@ -16,6 +16,8 @@
 #include <Arduino.h>
 #include <Minitel1B_Hard.h>
 
+#include "../Langue/Langue.h"
+
 namespace charte {
 
 constexpr int kContenuHaut = 5;

@@ -145,10 +145,10 @@ void Moteur::afficherGuide() {
   m.newXY(2, charte::kRangeeRappel);
   charte::touche(m, "RETOUR");
   m.attributs(charte::kLibelle);
-  m.print(" ou ");
+  m.print(tr(" ou ", " or ", " of "));
   charte::touche(m, "GUIDE");
   m.attributs(charte::kLibelle);
-  m.print(" : revenir");
+  m.print(tr(" : revenir", ": go back", ": terug"));
   rangeeZero(true);
 }
 
@@ -185,7 +185,7 @@ void Moteur::toucheCommune(const mio::Evenement& evt) {
         _guide = true;
         afficherGuide();
       } else {
-        message("Pas d'aide pour cette page");
+        message(tr("Pas d'aide pour cette page", "No help for this page", "Geen hulp voor deze pagina"));
       }
       break;
     case mio::Touche::Repetition:

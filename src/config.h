@@ -18,4 +18,4 @@
 #define DEBUG_VITESSE     115200
 
 #define FIRMWARE_NOM      "EspTel"
-#define FIRMWARE_VERSION  "0.8.2-j8"
+#define FIRMWARE_VERSION  "0.9.1-j9"

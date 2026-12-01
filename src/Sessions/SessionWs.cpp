@@ -1,4 +1,5 @@
 #include "SessionWs.h"
+#include "../Langue/Langue.h"
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -36,7 +37,7 @@ bool SessionWs::connecter(const Cible& cible) {
     if (strncmp(_raison, "HTTP ", 5) == 0 || strstr(_raison, "handshake") != nullptr) break;
     if (cible.abandon && *cible.abandon) {
       fermer();
-      definirErreur("abandon");
+      definirErreur(tr("abandon", "cancelled", "afgebroken"));
       return false;
     }
     delay(5);
@@ -56,7 +57,7 @@ void SessionWs::diagnostiquer(const Cible& cible) {
   const char* hote = cible.hote.c_str();
   IPAddress ip;
   if (!WiFi.hostByName(hote, ip)) {
-    definirErreur("DNS : %s introuvable", hote);
+    definirErreur(tr("DNS : %s introuvable", "DNS: %s not found", "DNS: %s niet gevonden"), hote);
     return;
   }
   if (cible.protocole == Protocole::Wss) {
@@ -65,25 +66,25 @@ void SessionWs::diagnostiquer(const Cible& cible) {
     if (!c.connect(hote, port, 8000)) {
       char msg[64] = {0};
       const int code = c.lastError(msg, sizeof(msg));
-      definirErreur("TLS %s:%u : %s (%d)", ip.toString().c_str(), port, msg, code);
+      definirErreur(tr("TLS %s:%u : %s (%d)", "TLS %s:%u: %s (%d)", "TLS %s:%u: %s (%d)"), ip.toString().c_str(), port, msg, code);
       return;
     }
     c.stop();
   } else {
     WiFiClient c;
     if (!c.connect(ip, port, 5000)) {
-      definirErreur("TCP %s:%u : refusé ou injoignable", ip.toString().c_str(), port);
+      definirErreur(tr("TCP %s:%u : refusé ou injoignable", "TCP %s:%u: refused or unreachable", "TCP %s:%u: geweigerd of onbereikbaar"), ip.toString().c_str(), port);
       return;
     }
     c.stop();
   }
   if (strcmp(_raison, "TCP connection cleanup") == 0) {
     // La bibliothèque n'a pas réussi sa connexion TLS alors que le test ci-dessus l'a eue.
-    definirErreur("TLS ok au 2e essai, échec dans WebSockets");
+    definirErreur(tr("TLS ok au 2e essai, échec dans WebSockets", "TLS ok on 2nd try, failure in WebSockets", "TLS ok bij 2e poging, fout in WebSockets"));
   } else if (_raison[0]) {
-    definirErreur("WebSocket : %s", _raison);  // ex. "HTTP 404", "Header response timeout"
+    definirErreur(tr("WebSocket : %s", "WebSocket: %s", "WebSocket: %s"), _raison);  // ex. "HTTP 404", "Header response timeout"
   } else {
-    definirErreur("WebSocket : pas de réponse en %lu ms", (unsigned long)cible.delaiConnexionMs);
+    definirErreur(tr("WebSocket : pas de réponse en %lu ms", "WebSocket: no answer within %lu ms", "WebSocket: geen antwoord binnen %lu ms"), (unsigned long)cible.delaiConnexionMs);
   }
 }
 
@@ -95,7 +96,7 @@ void SessionWs::evenement(WStype_t type, uint8_t* payload, size_t len) {
       _ws->setReconnectInterval(0x7FFFFFFF);
       break;
     case WStype_DISCONNECTED:
-      if (_ouverte) definirErreur("fermée par le serveur");
+      if (_ouverte) definirErreur(tr("fermée par le serveur", "closed by the server", "gesloten door de server"));
       else if (len > 0) snprintf(_raison, sizeof(_raison), "%.*s", int(len), (const char*)payload);
       _ouverte = false;
       break;
@@ -104,7 +105,7 @@ void SessionWs::evenement(WStype_t type, uint8_t* payload, size_t len) {
       empiler(payload, len);
       break;
     case WStype_ERROR:
-      definirErreur("erreur WebSocket");
+      definirErreur(tr("erreur WebSocket", "WebSocket error", "WebSocket-fout"));
       break;
     default:
       break;

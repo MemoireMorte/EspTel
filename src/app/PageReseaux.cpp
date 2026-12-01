@@ -13,6 +13,10 @@ constexpr int kColSignal = 26;
 constexpr int kColSecu = 34;
 constexpr int kColChamp = 7;
 
+// Lettres de commande selon la langue : R(elancer)/R(escan)/Z(oeken), M(anuel)/H(idden)/V(erborgen).
+char lettreRecherche() { return trLettre('R', 'R', 'Z'); }
+char lettreCache() { return trLettre('M', 'H', 'V'); }
+
 }  // namespace
 
 int PageReseaux::nbPages() const {
@@ -28,25 +32,26 @@ void PageReseaux::entrer(pages::Moteur&) {
 
 void PageReseaux::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
-  charte::bandeau(m, "RESEAUX WIFI", nullptr);
+  charte::bandeau(m, tr("RESEAUX WIFI", "WIFI NETWORKS", "WIFI-NETWERKEN"), nullptr);
 
   m.newXY(2, 5);
   m.attributs(charte::kLibelle);
-  m.print("N°");
-  charte::texte(m, kColNom, 5, "RESEAU", charte::kLibelle);
-  charte::texte(m, kColSignal, 5, "SIGNAL", charte::kLibelle);
-  charte::texte(m, kColSecu, 5, "SECU", charte::kLibelle);
+  m.print(tr("N°", "No", "Nr"));
+  charte::texte(m, kColNom, 5, tr("RESEAU", "NETWORK", "NETWERK"), charte::kLibelle);
+  charte::texte(m, kColSignal, 5, tr("SIGNAL", "SIGNAL", "SIGNAAL"), charte::kLibelle);
+  charte::texte(m, kColSecu, 5, tr("SECU", "SECU", "BEV."), charte::kLibelle);
   dessinerListe(mo);
 
-  charte::choix(m, 16, 'R', "Relancer la recherche");
-  charte::choix(m, 17, 'M', "Saisir un nom de réseau caché");
+  charte::choix(m, 16, lettreRecherche(), tr("Relancer la recherche", "Search again", "Opnieuw zoeken"));
+  charte::choix(m, 17, lettreCache(), tr("Saisir un nom de réseau caché", "Type the name of a hidden network",
+                                         "Naam van verborgen netwerk typen"));
 
   charte::filet(m, 21);
-  charte::texte(m, 2, charte::kRangeeInvite, "N° :");
+  charte::texte(m, 2, charte::kRangeeInvite, tr("N° :", "No:", "Nr:"));
   _champ.dessiner(m);
   m.newXY(kColChamp + 3, charte::kRangeeInvite);
   m.attributs(charte::kValeur);
-  m.print("puis ");
+  m.print(tr("puis ", "then ", "dan "));
   charte::touche(m, "ENVOI");
   charte::rappel(m, true);
 }
@@ -94,8 +99,13 @@ void PageReseaux::dessinerListe(pages::Moteur& mo) {
     charte::barres(m, reseau::barres(t.rssi));
     charte::texte(m, kColSecu, rangee, reseau::nomSecu(t.secu));
   }
-  if (_rechercheAffichee) charte::texte(m, 6, kRangeeListe + 2, "Recherche des réseaux...", charte::kLibelle);
-  else if (n == 0) charte::texte(m, 6, kRangeeListe + 2, "Aucun réseau trouvé.", charte::kLibelle);
+  if (_rechercheAffichee) {
+    charte::texte(m, 6, kRangeeListe + 2, tr("Recherche des réseaux...", "Searching for networks...", "Netwerken zoeken..."),
+                  charte::kLibelle);
+  } else if (n == 0) {
+    charte::texte(m, 6, kRangeeListe + 2, tr("Aucun réseau trouvé.", "No network found.", "Geen netwerk gevonden."),
+                  charte::kLibelle);
+  }
 }
 
 void PageReseaux::tic(pages::Moteur& mo) {
@@ -131,14 +141,16 @@ void PageReseaux::valider(pages::Moteur& mo) {
   strlcpy(saisie, _champ.texte(), sizeof(saisie));
   _champ.vider(&mo.ecran());
 
-  if (strcmp(saisie, "R") == 0) {
+  const char recherche[2] = {lettreRecherche(), '\0'};
+  const char cache[2] = {lettreCache(), '\0'};
+  if (strcmp(saisie, recherche) == 0) {
     reseau::lancerRecherche();
     _page = 0;
     dessinerListe(mo);
     replacerCurseur(mo);
     return;
   }
-  if (strcmp(saisie, "M") == 0) {
+  if (strcmp(saisie, cache) == 0) {
     pageMotDePasse.preparerCache();
     mo.aller(pageMotDePasse);
     return;
@@ -146,12 +158,14 @@ void PageReseaux::valider(pages::Moteur& mo) {
 
   const int n = atoi(saisie);
   if (_rechercheAffichee || n < 1 || n > reseau::nbTrouves()) {
-    mo.message(saisie[0] ? "Numéro inconnu" : "Tapez un numéro");
+    mo.message(saisie[0] ? tr("Numéro inconnu", "Unknown number", "Onbekend nummer")
+                         : tr("Tapez un numéro", "Type a number", "Typ een nummer"));
     return;
   }
   const reseau::Trouve& t = reseau::trouve(n - 1);
   if (reseau::secuEntreprise(t.secu)) {
-    mo.message("Réseau d'entreprise : non géré");
+    mo.message(tr("Réseau d'entreprise : non géré", "Enterprise network: not supported",
+                  "Bedrijfsnetwerk: niet ondersteund"));
     return;
   }
   if (reseau::secuOuverte(t.secu)) {
@@ -165,18 +179,46 @@ void PageReseaux::valider(pages::Moteur& mo) {
 }
 
 const char* PageReseaux::aide() const {
-  return "Les réseaux WiFi autour, du plus\n"
-         "fort au plus faible.\n"
-         "\n"
-         "Tapez le numéro d'un réseau puis\n"
-         "ENVOI : un réseau ouvert (---) se\n"
-         "connecte tout de suite, sinon le\n"
-         "mot de passe est demandé.\n"
-         "\n"
-         "* : réseau mémorisé, son mot de\n"
-         "passe est déjà rempli.\n"
-         "\n"
-         "R relance la recherche, M permet\n"
-         "de saisir un réseau caché.\n"
-         "SUITE et RETOUR changent de page.";
+  return tr("Les réseaux WiFi autour, du plus\n"
+            "fort au plus faible.\n"
+            "\n"
+            "Tapez le numéro d'un réseau puis\n"
+            "ENVOI : un réseau ouvert (---) se\n"
+            "connecte tout de suite, sinon le\n"
+            "mot de passe est demandé.\n"
+            "\n"
+            "* : réseau mémorisé, son mot de\n"
+            "passe est déjà rempli.\n"
+            "\n"
+            "R relance la recherche, M permet\n"
+            "de saisir un réseau caché.\n"
+            "SUITE et RETOUR changent de page.",
+            "The WiFi networks around, from\n"
+            "the strongest to the weakest.\n"
+            "\n"
+            "Type the number of a network then\n"
+            "ENVOI: an open network (---)\n"
+            "connects at once, otherwise the\n"
+            "password is asked.\n"
+            "\n"
+            "*: saved network, its password\n"
+            "is already filled in.\n"
+            "\n"
+            "R searches again, H lets you\n"
+            "type a hidden network.\n"
+            "SUITE and RETOUR change page.",
+            "De WiFi-netwerken in de buurt,\n"
+            "van sterk naar zwak.\n"
+            "\n"
+            "Typ het nummer van een netwerk\n"
+            "en ENVOI: een open netwerk (---)\n"
+            "verbindt meteen, anders wordt\n"
+            "het wachtwoord gevraagd.\n"
+            "\n"
+            "*: bewaard netwerk, het\n"
+            "wachtwoord is al ingevuld.\n"
+            "\n"
+            "Z zoekt opnieuw, V laat een\n"
+            "verborgen netwerk typen.\n"
+            "SUITE en RETOUR: andere pagina.");
 }

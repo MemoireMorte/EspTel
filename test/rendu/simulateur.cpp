@@ -7,14 +7,19 @@
 // bibliothèque Minitel1B_Hard :
 //   g++ -std=c++17 -DARDUINO=10819 -DSIMULATEUR -Itest/rendu/stubs -I"$MINITEL1B"
 //       test/rendu/simulateur.cpp "$MINITEL1B/Minitel1B_Hard.cpp" src/Sessions/Session.cpp
-//       src/MinitelIO/MinitelIO.cpp src/Pages/*.cpp src/app/*.cpp -o /tmp/rendu
-//   /tmp/rendu        (scénario J4 ; « /tmp/rendu j3 » ou « j2 » pour les précédents)
+//       src/MinitelIO/MinitelIO.cpp src/Langue/Langue.cpp src/Pages/*.cpp src/app/*.cpp -o /tmp/rendu
+//   /tmp/rendu        (scénario J4 ; « /tmp/rendu j3 » ou « j2 » pour les précédents ;
+//                      « /tmp/rendu j4 en » ou « nl » dans une autre langue ; « langue » : choix
+//                      de la langue et contrôle des textes GUIDE ;
+//                      « premier » : premier démarrage, choix de la langue en P01)
 // (une seule commande g++, coupée ici pour la lecture)
 
 #include <Arduino.h>
 #include <WiFi.h>
 
+#include "../../src/Langue/Langue.h"
 #include "../../src/Sessions/Session.h"
+#include "../../src/app/Pages.h"
 
 #include <map>
 #include <string>
@@ -230,6 +235,14 @@ struct Ecran {
     attributsParDefaut();
   }
   void poser(const std::string& s) {
+    // Un caractère posé juste après un passage automatique à la ligne : le texte
+    // précédent dépassait la colonne 40 (traduction trop longue, par exemple).
+    if (apresRetour && r == rangeeRetour && col == 1 && s != " ") {
+      char t[64];
+      snprintf(t, sizeof(t), "rangée %d déborde (« %s » en colonne 1 de la rangée %d)", r - (r > 0), s.c_str(), r);
+      debordements.push_back(t);
+    }
+    apresRetour = false;
     if (r >= 0 && r <= 24 && col >= 1 && col <= 40) {
       Cellule& k = c[r][col];
       k.car = s;
@@ -250,8 +263,13 @@ struct Ecran {
     if (++col > 40) {
       col = 1;
       if (r > 0) ++r;
+      apresRetour = true;
+      rangeeRetour = r;
     }
   }
+  bool apresRetour = false;
+  int rangeeRetour = 0;
+  std::vector<std::string> debordements;
 };
 
 Ecran ecran;
@@ -350,6 +368,7 @@ void recevoir(uint8_t b) {
           }
           ecran.r = y;
           ecran.col = x;
+          ecran.apresRetour = false;
         }
         seq.clear();
         return;
@@ -373,6 +392,7 @@ void recevoir(uint8_t b) {
       }
       ecran.r = y;
       ecran.col = x;
+      ecran.apresRetour = false;
       ecran.attributsParDefaut();
       seq.clear();
       return;
@@ -404,9 +424,10 @@ void recevoir(uint8_t b) {
 
   switch (b) {
     case 0x07: ++ecran.bips; return;
-    case 0x08: if (ecran.col > 1) --ecran.col; return;
+    case 0x08: ecran.apresRetour = false; if (ecran.col > 1) --ecran.col; return;
     case 0x09: ++ecran.col; return;
     case 0x0A:
+      ecran.apresRetour = false;
       if (ecran.r == 0) {
         ecran.r = ecran.sauveR;
         ecran.col = ecran.sauveCol;
@@ -414,9 +435,9 @@ void recevoir(uint8_t b) {
         ++ecran.r;
       }
       return;
-    case 0x0B: --ecran.r; return;
-    case 0x0C: ecran.effacer(); return;
-    case 0x0D: ecran.col = 1; return;
+    case 0x0B: ecran.apresRetour = false; --ecran.r; return;
+    case 0x0C: ecran.apresRetour = false; ecran.effacer(); return;
+    case 0x0D: ecran.apresRetour = false; ecran.col = 1; return;
     case 0x0E: ecran.g1 = true; return;
     case 0x0F: ecran.g1 = false; return;
     case 0x11: ecran.curseur = true; return;
@@ -429,6 +450,7 @@ void recevoir(uint8_t b) {
       }
       return;
     case 0x1E:
+      ecran.apresRetour = false;
       ecran.r = ecran.col = 1;
       ecran.attributsParDefaut();
       return;
@@ -485,6 +507,8 @@ void montrer(const char* titre) {
     }
   }
   printf("    +----------------------------------------+\n");
+  for (const std::string& d : ecran.debordements) printf("    !!! DEBORDEMENT : %s\n", d.c_str());
+  ecran.debordements.clear();
   if (!inverses.empty()) printf("    inversion vidéo : %s\n", inverses.c_str());
   if (!journal.empty()) printf("    flux en mode mixte (80 colonnes) : %s\n", journal.c_str());
   journal.clear();
@@ -978,9 +1002,110 @@ void scenarioJ8() {
     if (kv.first.rfind("annuaire/", 0) == 0) printf("  %s = %s\n", kv.first.c_str(), kv.second.c_str());
 }
 
+// Choix de la langue en P50 (7 puis ENVOI), puis les textes GUIDE de toutes les
+// pages dans les trois langues : 15 rangées et 39 colonnes au plus.
+// Premier démarrage : aucune langue en NVS, P01 s'affiche avant la mire.
+void scenarioPremier() {
+  simNvs["wifi/n"] = "1";
+  simNvs["wifi/s0"] = "MaBox";
+  simNvs["wifi/p0"] = "motdepasse";
+  simNvs["wifi/init"] = "1";
+  setup();
+  tourner(12000);
+  montrer("P01 Langue, premier démarrage (12 s plus tard, toujours là)");
+  touche({SEP, 0x46});
+  taper("5");
+  touche({SEP, 0x41});
+  montrer("P01 : SOMMAIRE refusé, 5 puis ENVOI refusé (bips)");
+  touche({SEP, 0x44});
+  montrer("P99 Guide de P01");
+  touche({SEP, 0x44});
+  taper("3");
+  touche({SEP, 0x41});
+  montrer("P01 : 3 puis ENVOI, mire en néerlandais");
+  printf("\nNVS reglages/langue = %s\n", simNvs["reglages/langue"].c_str());
+  tourner(12000);
+  montrer("P10 Sommaire en néerlandais");
+}
+
+void scenarioLangue() {
+  simNvs["wifi/n"] = "1";
+  simNvs["wifi/s0"] = "MaBox";
+  simNvs["wifi/p0"] = "motdepasse";
+  simNvs["wifi/init"] = "1";
+  setup();
+  tourner(12000);
+  taper("4");
+  touche({SEP, 0x41});
+  montrer("P50 Paramètres, en français");
+  taper("7");
+  touche({SEP, 0x41});
+  montrer("P50 : 7 puis ENVOI, en anglais");
+  taper("7");
+  touche({SEP, 0x41});
+  montrer("P50 : 7 puis ENVOI, en néerlandais");
+  touche({SEP, 0x44});
+  montrer("P99 Guide de P50 en néerlandais");
+  touche({SEP, 0x46});
+  montrer("P10 Sommaire en néerlandais");
+  printf("\nNVS reglages/langue = %s\n", simNvs["reglages/langue"].c_str());
+  taper("4");
+  touche({SEP, 0x41});
+  taper("7");
+  touche({SEP, 0x41});
+  montrer("P50 : 7 puis ENVOI, retour au français");
+
+  pages::Page* const toutes[] = {&pageLangue, &pageMire, &pageSommaire, &pageInfos, &pageWifi, &pageReseaux, &pageMotDePasse,
+                                 &pageMemorises, &pageAnnuaire, &pageFiche, &pageEdition, &pageSuppression,
+                                 &pageDirecte, &pageAppel, &pageEchec, &pageIdentification, &pageCle, &pageFin,
+                                 &pageParametres, &pageReinitialisation, &pagePortail, &pageVdt};
+  int fautes = 0;
+  printf("\nTextes GUIDE (15 rangées, 39 colonnes au plus) :\n");
+  for (int l = 0; l < langue::kNombre; ++l) {
+    langue::choisir(static_cast<langue::Langue>(l));
+    for (pages::Page* p : toutes) {
+      const char* a = p->aide();
+      if (!a) continue;
+      int lignes = 1, colonnes = 0;
+      for (const char* c = a;; ++c) {
+        if (*c == '\n' || !*c) {
+          if (colonnes > 39) {
+            printf("  %s %s : ligne %d de %d colonnes\n", langue::code(langue::courante()), p->code(), lignes, colonnes);
+            ++fautes;
+          }
+          if (!*c) break;
+          ++lignes;
+          colonnes = 0;
+        } else if ((static_cast<uint8_t>(*c) & 0xC0) != 0x80) {
+          ++colonnes;
+        }
+      }
+      if (lignes > 15) {
+        printf("  %s %s : %d lignes\n", langue::code(langue::courante()), p->code(), lignes);
+        ++fautes;
+      }
+    }
+  }
+  printf("  %d faute(s)\n", fautes);
+  langue::choisir(langue::Langue::Fr);
+}
+
 int main(int argc, char** argv) {
   Serial2.write_hook = recevoir;
   const char* s = argc > 1 ? argv[1] : "j4";
+  // Deuxième argument facultatif : en ou nl, la langue de départ (NVS). Une
+  // langue est toujours mémorisée, sauf pour « premier » (P01).
+  simNvs["reglages/langue"] =
+      std::to_string(static_cast<int>(langue::depuisCode(argc > 2 ? argv[2] : "fr", langue::Langue::Fr)));
+  if (strcmp(s, "premier") == 0) {
+    simNvs.erase("reglages/langue");
+    scenarioPremier();
+    return 0;
+  }
+  if (strcmp(s, "langue") == 0) {
+    scenarioLangue();
+    return 0;
+  }
   if (strcmp(s, "j2") == 0) scenarioJ2();
   else if (strcmp(s, "j3") == 0) scenarioJ3();
   else if (strcmp(s, "j5") == 0) scenarioJ5();

@@ -19,6 +19,8 @@
 #include <initializer_list>
 #include <Minitel1B_Hard.h>
 
+#include "../Langue/Langue.h"
+
 #include "../MinitelIO/MinitelIO.h"
 
 namespace pages {

@@ -1,4 +1,5 @@
 #include "SessionTelnet.h"
+#include "../Langue/Langue.h"
 
 namespace ses {
 
@@ -21,15 +22,15 @@ bool SessionTelnet::connecter(const Cible& cible) {
   const uint16_t port = cible.portEffectif();
   IPAddress ip;
   if (!WiFi.hostByName(cible.hote.c_str(), ip)) {
-    definirErreur("DNS : %s introuvable", cible.hote.c_str());
+    definirErreur(tr("DNS : %s introuvable", "DNS: %s not found", "DNS: %s niet gevonden"), cible.hote.c_str());
     return false;
   }
   if (cible.abandon && *cible.abandon) {
-    definirErreur("abandon");
+    definirErreur(tr("abandon", "cancelled", "afgebroken"));
     return false;
   }
   if (!_c.connect(ip, port, static_cast<int32_t>(cible.delaiConnexionMs))) {
-    definirErreur("TCP %s:%u : refusé ou injoignable", ip.toString().c_str(), port);
+    definirErreur(tr("TCP %s:%u : refusé ou injoignable", "TCP %s:%u: refused or unreachable", "TCP %s:%u: geweigerd of onbereikbaar"), ip.toString().c_str(), port);
     return false;
   }
   _c.setNoDelay(true);
@@ -79,7 +80,7 @@ int SessionTelnet::lire(uint8_t* buf, size_t taille) {
   if (dispo <= 0) {
     if (!_c.connected()) {
       _ouverte = false;
-      definirErreur("fermée par le serveur");
+      definirErreur(tr("fermée par le serveur", "closed by the server", "gesloten door de server"));
       return -1;
     }
     return 0;

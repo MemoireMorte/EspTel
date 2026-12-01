@@ -2,6 +2,8 @@
 
 #include "Cles.h"
 
+#include "../Langue/Langue.h"
+
 #include "Fichiers.h"
 
 #if !defined(SIMULATEUR) && !defined(FICHIERS_EN_MEMOIRE)
@@ -61,9 +63,15 @@ void toutOublier() {
 namespace {
 
 const char* verifierPlace(const char* nom) {
-  if (!nomValide(nom)) return "Nom : 1 à 15 caractères a-z, 0-9, - ou _";
-  if (!existe(nom) && nombre() >= kMax) return "4 clés au plus : supprimez-en une d'abord";
-  if (!fichiers::monte()) return "Stockage LittleFS absent";
+  if (!nomValide(nom)) {
+    return tr("Nom : 1 à 15 caractères a-z, 0-9, - ou _", "Name: 1 to 15 characters a-z, 0-9, - or _",
+              "Naam: 1 tot 15 tekens a-z, 0-9, - of _");
+  }
+  if (!existe(nom) && nombre() >= kMax) {
+    return tr("4 clés au plus : supprimez-en une d'abord", "4 keys at most: delete one first",
+              "Maximaal 4 sleutels: verwijder er eerst een");
+  }
+  if (!fichiers::monte()) return tr("Stockage LittleFS absent", "No LittleFS storage", "Geen LittleFS-opslag");
   return nullptr;
 }
 
@@ -79,25 +87,29 @@ const char* enregistrer(const char* nom, ssh_key cle) {
   if (ssh_pki_export_privkey_base64_format(cle, nullptr, nullptr, nullptr, &b64, SSH_FILE_FORMAT_OPENSSH) !=
           SSH_OK ||
       b64 == nullptr) {
-    return "Clé impossible à réécrire";
+    return tr("Clé impossible à réécrire", "Cannot rewrite the key", "Sleutel kan niet worden herschreven");
   }
   const bool ok = fichiers::ecrire(chemin(nom).c_str(), reinterpret_cast<const uint8_t*>(b64), strlen(b64));
   memset(b64, 0, strlen(b64));
   ssh_string_free_char(b64);
-  return ok ? nullptr : "Écriture impossible (place ?)";
+  return ok ? nullptr : tr("Écriture impossible (place ?)", "Cannot write (space?)", "Schrijven mislukt (ruimte?)");
 }
 
 }  // namespace
 
 const char* importer(const char* nom, const char* texte, const char* phrase) {
   if (const char* e = verifierPlace(nom)) return e;
-  if (strlen(texte) > kTailleMax) return "Clé trop longue (4 Ko au plus)";
-  if (strstr(texte, "PRIVATE KEY") == nullptr) return "Ce n'est pas une clé privée (BEGIN ... PRIVATE KEY)";
+  if (strlen(texte) > kTailleMax) return tr("Clé trop longue (4 Ko au plus)", "Key too long (4 KB at most)", "Sleutel te lang (max. 4 KB)");
+  if (strstr(texte, "PRIVATE KEY") == nullptr) return tr("Ce n'est pas une clé privée (BEGIN ... PRIVATE KEY)", "This is not a private key (BEGIN ... PRIVATE KEY)",
+                                                         "Dit is geen privésleutel (BEGIN ... PRIVATE KEY)");
   ssh_key cle = nullptr;
   const int rc = ssh_pki_import_privkey_base64(texte, phrase && phrase[0] ? phrase : nullptr, nullptr, nullptr, &cle);
   if (rc != SSH_OK || cle == nullptr) {
-    return phrase && phrase[0] ? "Clé illisible ou phrase de passe fausse"
-                               : "Clé illisible, ou protégée par une phrase de passe";
+    return phrase && phrase[0] ? tr("Clé illisible ou phrase de passe fausse", "Unreadable key or wrong passphrase",
+                                    "Onleesbare sleutel of verkeerde wachtzin")
+                               : tr("Clé illisible, ou protégée par une phrase de passe",
+                                    "Unreadable key, or protected by a passphrase",
+                                    "Onleesbare sleutel, of beveiligd met een wachtzin");
   }
   const char* e = enregistrer(nom, cle);
   ssh_key_free(cle);
@@ -106,9 +118,9 @@ const char* importer(const char* nom, const char* texte, const char* phrase) {
 
 const char* generer(const char* nom) {
   if (const char* e = verifierPlace(nom)) return e;
-  if (existe(nom)) return "Ce nom est déjà pris";
+  if (existe(nom)) return tr("Ce nom est déjà pris", "This name is already taken", "Deze naam is al in gebruik");
   ssh_key cle = nullptr;
-  if (ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &cle) != SSH_OK || cle == nullptr) return "Génération impossible";
+  if (ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &cle) != SSH_OK || cle == nullptr) return tr("Génération impossible", "Cannot generate", "Genereren mislukt");
   const char* e = enregistrer(nom, cle);
   ssh_key_free(cle);
   return e;
@@ -148,15 +160,16 @@ bool decrire(const char* nom, Description& d) {
 
 const char* importer(const char* nom, const char* texte, const char*) {
   if (const char* e = verifierPlace(nom)) return e;
-  if (strlen(texte) > kTailleMax) return "Clé trop longue (4 Ko au plus)";
-  if (strstr(texte, "PRIVATE KEY") == nullptr) return "Ce n'est pas une clé privée (BEGIN ... PRIVATE KEY)";
+  if (strlen(texte) > kTailleMax) return tr("Clé trop longue (4 Ko au plus)", "Key too long (4 KB at most)", "Sleutel te lang (max. 4 KB)");
+  if (strstr(texte, "PRIVATE KEY") == nullptr) return tr("Ce n'est pas une clé privée (BEGIN ... PRIVATE KEY)", "This is not a private key (BEGIN ... PRIVATE KEY)",
+                                                         "Dit is geen privésleutel (BEGIN ... PRIVATE KEY)");
   fichiers::ecrire(chemin(nom).c_str(), reinterpret_cast<const uint8_t*>(texte), strlen(texte));
   return nullptr;
 }
 
 const char* generer(const char* nom) {
   if (const char* e = verifierPlace(nom)) return e;
-  if (existe(nom)) return "Ce nom est déjà pris";
+  if (existe(nom)) return tr("Ce nom est déjà pris", "This name is already taken", "Deze naam is al in gebruik");
   const char* t = "-----BEGIN OPENSSH PRIVATE KEY-----\nsimulee\n-----END OPENSSH PRIVATE KEY-----\n";
   fichiers::ecrire(chemin(nom).c_str(), reinterpret_cast<const uint8_t*>(t), strlen(t));
   return nullptr;

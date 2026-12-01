@@ -28,27 +28,27 @@ void PageWifi::entrer(pages::Moteur&) { _champ.configurer(kColChamp, charte::kRa
 
 void PageWifi::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
-  charte::bandeau(m, "RESEAU WIFI");
+  charte::bandeau(m, tr("RESEAU WIFI", "WIFI NETWORK", "WIFI-NETWERK"));
 
-  charte::texte(m, 2, kRangeeEtat, "État", charte::kLibelle);
-  charte::texte(m, 2, kRangeeEtat + 1, "Réseau", charte::kLibelle);
-  charte::texte(m, 2, kRangeeEtat + 2, "Signal", charte::kLibelle);
-  charte::texte(m, 2, kRangeeEtat + 3, "Adresse", charte::kLibelle);
+  charte::texte(m, 2, kRangeeEtat, tr("État", "Status", "Status"), charte::kLibelle);
+  charte::texte(m, 2, kRangeeEtat + 1, tr("Réseau", "Network", "Netwerk"), charte::kLibelle);
+  charte::texte(m, 2, kRangeeEtat + 2, tr("Signal", "Signal", "Signaal"), charte::kLibelle);
+  charte::texte(m, 2, kRangeeEtat + 3, tr("Adresse", "Address", "Adres"), charte::kLibelle);
   for (auto& ligne : _affiche) ligne[0] = '\0';
   _rssi = reseau::rssi();
   _prochainSignal = millis() + kPeriodeSignalMs;
   dessinerEtat(mo, true);
 
-  charte::choix(m, 12, '1', "Rechercher les réseaux");
-  charte::choix(m, 14, '2', "Réseaux mémorisés");
-  charte::choix(m, 16, '3', "Se reconnecter");
+  charte::choix(m, 12, '1', tr("Rechercher les réseaux", "Search for networks", "Netwerken zoeken"));
+  charte::choix(m, 14, '2', tr("Réseaux mémorisés", "Saved networks", "Bewaarde netwerken"));
+  charte::choix(m, 16, '3', tr("Se reconnecter", "Reconnect", "Opnieuw verbinden"));
 
   charte::filet(m, 21);
-  charte::texte(m, 2, charte::kRangeeInvite, "Choix :");
+  charte::texte(m, 2, charte::kRangeeInvite, tr("Choix :", "Choice:", "Keuze:"));
   _champ.dessiner(m);
   m.newXY(kColChamp + 2, charte::kRangeeInvite);
   m.attributs(charte::kValeur);
-  m.print("puis ");
+  m.print(tr("puis ", "then ", "dan "));
   charte::touche(m, "ENVOI");
   charte::rappel(m);
 }
@@ -65,10 +65,12 @@ void PageWifi::dessinerEtat(pages::Moteur& mo, bool forcer) {
 
   char valeurs[5][40];
   switch (e) {
-    case reseau::Etat::NonConfigure: strlcpy(valeurs[0], "aucun réseau mémorisé", 40); break;
-    case reseau::Etat::Connexion: strlcpy(valeurs[0], "connexion...", 40); break;
-    case reseau::Etat::Connecte: strlcpy(valeurs[0], "connecté", 40); break;
-    case reseau::Etat::Echec: strlcpy(valeurs[0], "échec", 40); break;
+    case reseau::Etat::NonConfigure:
+      strlcpy(valeurs[0], tr("aucun réseau mémorisé", "no saved network", "geen bewaard netwerk"), 40);
+      break;
+    case reseau::Etat::Connexion: strlcpy(valeurs[0], tr("connexion...", "connecting...", "verbinden..."), 40); break;
+    case reseau::Etat::Connecte: strlcpy(valeurs[0], tr("connecté", "connected", "verbonden"), 40); break;
+    case reseau::Etat::Echec: strlcpy(valeurs[0], tr("échec", "failed", "mislukt"), 40); break;
   }
   strlcpy(valeurs[4], e == reseau::Etat::Echec ? reseau::raison() : "", 40);
   nomAffiche(e == reseau::Etat::NonConfigure ? "" : reseau::ssid(), valeurs[1], 40, 26);
@@ -86,7 +88,7 @@ void PageWifi::dessinerEtat(pages::Moteur& mo, bool forcer) {
     const int rangee = kRangeeEtat + i;
     if (i == 4) {  // cause de l'échec, seulement quand il y en a une
       charte::effacer(m, 2, rangee);
-      if (valeurs[4][0]) charte::ligneInfo(m, rangee, "Cause", valeurs[4]);
+      if (valeurs[4][0]) charte::ligneInfo(m, rangee, tr("Cause", "Cause", "Oorzaak"), valeurs[4]);
       continue;
     }
     m.newXY(14, rangee);
@@ -142,7 +144,7 @@ void PageWifi::valider(pages::Moteur& mo) {
       return;
     case '3':
       if (reseau::reconnecter()) dessinerEtat(mo, false);
-      else mo.message("Aucun réseau mémorisé");
+      else mo.message(tr("Aucun réseau mémorisé", "No saved network", "Geen bewaard netwerk"));
       return;
     default:
       mo.ecran().bip();
@@ -151,16 +153,40 @@ void PageWifi::valider(pages::Moteur& mo) {
 }
 
 const char* PageWifi::aide() const {
-  return "État de la connexion WiFi.\n"
-         "\n"
-         "1 cherche les réseaux autour et\n"
-         "  permet de s'y connecter.\n"
-         "2 liste les réseaux mémorisés :\n"
-         "  s'y connecter, ou les oublier.\n"
-         "3 essaie à nouveau les réseaux\n"
-         "  mémorisés, le dernier d'abord.\n"
-         "\n"
-         "Au démarrage, le Minitel se\n"
-         "connecte tout seul au dernier\n"
-         "réseau qui a marché.";
+  return tr("État de la connexion WiFi.\n"
+            "\n"
+            "1 cherche les réseaux autour et\n"
+            "  permet de s'y connecter.\n"
+            "2 liste les réseaux mémorisés :\n"
+            "  s'y connecter, ou les oublier.\n"
+            "3 essaie à nouveau les réseaux\n"
+            "  mémorisés, le dernier d'abord.\n"
+            "\n"
+            "Au démarrage, le Minitel se\n"
+            "connecte tout seul au dernier\n"
+            "réseau qui a marché.",
+            "Status of the WiFi connection.\n"
+            "\n"
+            "1 looks for nearby networks and\n"
+            "  lets you connect to one.\n"
+            "2 lists the saved networks:\n"
+            "  connect to one, or forget it.\n"
+            "3 tries the saved networks\n"
+            "  again, the last one first.\n"
+            "\n"
+            "At start-up, the Minitel connects\n"
+            "by itself to the last network\n"
+            "that worked.",
+            "Status van de WiFi-verbinding.\n"
+            "\n"
+            "1 zoekt netwerken in de buurt\n"
+            "  om ermee te verbinden.\n"
+            "2 toont de bewaarde netwerken:\n"
+            "  verbinden of vergeten.\n"
+            "3 probeert de bewaarde netwerken\n"
+            "  opnieuw, de laatste eerst.\n"
+            "\n"
+            "Bij het opstarten verbindt de\n"
+            "Minitel vanzelf met het laatste\n"
+            "netwerk dat werkte.");
 }

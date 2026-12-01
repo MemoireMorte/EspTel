@@ -2,6 +2,7 @@
 
 #include "Portail.h"
 
+#include "../Langue/Langue.h"
 #include "Annuaire.h"
 #include "Cles.h"
 #include "Fichiers.h"
@@ -33,6 +34,7 @@ const char* source = "";
 char erreurMaj[40] = "";
 void (*progression)() = nullptr;
 uint32_t redemarrerA = 0;
+bool langueChangee = false;  // réglée depuis le navigateur : P52 se redessine
 
 void noter(const char* format, ...) {
   char t[sizeof(lignes[0])];
@@ -57,12 +59,12 @@ void avancer(Maj e, int p) {
 
 void echecMaj(const char* raison) {
   strlcpy(erreurMaj, raison, sizeof(erreurMaj));
-  noter("Mise à jour refusée");
+  noter("%s", tr("Mise à jour refusée", "Update refused", "Update geweigerd"));
   avancer(Maj::Echouee, pourcent);
 }
 
 void reussiteMaj() {
-  noter("Mise à jour reçue");
+  noter("%s", tr("Mise à jour reçue", "Update received", "Update ontvangen"));
   avancer(Maj::Reussie, 100);
   redemarrerA = millis() + 2000;  // le temps de répondre au navigateur et d'afficher P52
 }
@@ -77,6 +79,11 @@ int majPourcent() { return pourcent; }
 const char* majSource() { return source; }
 const char* majErreur() { return erreurMaj; }
 void surProgression(void (*fn)()) { progression = fn; }
+bool langueAChange() {
+  const bool c = langueChangee;
+  langueChangee = false;
+  return c;
+}
 String adresse() { return String("http://") + reseau::ip(); }
 
 #ifndef SIMULATEUR
@@ -158,18 +165,23 @@ void coderUrl(String& h, const char* s) {
 
 void entete(String& h, const char* titre, const char* ici) {
   h.reserve(6000);
-  h += F("<!doctype html><html lang=fr><head><meta charset=utf-8>"
-         "<meta name=viewport content='width=device-width,initial-scale=1'><title>");
+  h += F("<!doctype html><html lang=");
+  h += langue::code(langue::courante());
+  h += F("><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>");
   h += titre;
   h += F(" - EspTel</title>");
   h += FPSTR(kStyle);
   h += F("</head><body><header><b>ESPTEL</b><span>");
   h += FIRMWARE_VERSION;
   h += F("</span></header><nav>");
-  static const char* const kLiens[][2] = {
-      {"/", "Accueil"}, {"/annuaire", "Annuaire"}, {"/reglages", "Réglages"}, {"/wifi", "WiFi"},
-      {"/cles", "Clés SSH"}, {"/pages", "Pages"}, {"/maj", "Mise à jour"}};
-  for (const auto& l : kLiens) {
+  const char* const liens[][2] = {{"/", tr("Accueil", "Home", "Start")},
+                                  {"/annuaire", tr("Annuaire", "Directory", "Gids")},
+                                  {"/reglages", tr("Réglages", "Settings", "Instellingen")},
+                                  {"/wifi", "WiFi"},
+                                  {"/cles", tr("Clés SSH", "SSH keys", "SSH-sleutels")},
+                                  {"/pages", tr("Pages", "Pages", "Pagina's")},
+                                  {"/maj", tr("Mise à jour", "Update", "Update")}};
+  for (const auto& l : liens) {
     h += F("<a href='");
     h += l[0];
     h += strcmp(l[0], ici) == 0 ? "' class=ici>" : "'>";
@@ -247,11 +259,14 @@ bool autorise() {
     const String ip = serveur->client().remoteIP().toString();
     if (ip != dernierClient) {
       dernierClient = ip;
-      noter("Navigateur %s", ip.c_str());
+      noter(tr("Navigateur %s", "Browser %s", "Browser %s"), ip.c_str());
     }
     return true;
   }
-  serveur->requestAuthentication(BASIC_AUTH, "EspTel", "Code affiche sur le Minitel (page P52)");
+  // Texte en ASCII : certains navigateurs affichent mal les accents de cette réponse.
+  serveur->requestAuthentication(BASIC_AUTH, "EspTel",
+                                 tr("Code affiche sur le Minitel (page P52)", "Code shown on the Minitel (page P52)",
+                                    "Code getoond op de Minitel (pagina P52)"));
   return false;
 }
 
@@ -260,32 +275,39 @@ bool autorise() {
 void pageAccueil() {
   if (!autorise()) return;
   String h;
-  entete(h, "Accueil", "/");
+  entete(h, tr("Accueil", "Home", "Start"), "/");
   char t[64];
   h += F("<table>");
   ligneTable(h, "Firmware", FIRMWARE_NOM " " FIRMWARE_VERSION);
   snprintf(t, sizeof(t), "%s %.5s", __DATE__, __TIME__);
-  ligneTable(h, "Compilé", t);
+  ligneTable(h, tr("Compilé", "Built", "Gebouwd"), t);
   if (minitel) {
-    snprintf(t, sizeof(t), "%s, %d bauds",
-             minitel->identite().valide ? minitel->identite().modele() : "inconnu", minitel->vitesse());
+    snprintf(t, sizeof(t), tr("%s, %d bauds", "%s, %d baud", "%s, %d baud"),
+             minitel->identite().valide ? minitel->identite().modele() : tr("inconnu", "unknown", "onbekend"),
+             minitel->vitesse());
     ligneTable(h, "Minitel", t);
   }
-  snprintf(t, sizeof(t), "%u Ko libres, bloc %u Ko", ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
-  ligneTable(h, "Mémoire", t);
+  snprintf(t, sizeof(t), tr("%u Ko libres, bloc %u Ko", "%u KB free, block %u KB", "%u KB vrij, blok %u KB"),
+           ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
+  ligneTable(h, tr("Mémoire", "Memory", "Geheugen"), t);
   const unsigned long minutes = millis() / 60000UL;
   snprintf(t, sizeof(t), "%lu h %02lu min", minutes / 60, minutes % 60);
-  ligneTable(h, "En marche", t);
+  ligneTable(h, tr("En marche", "Uptime", "Actief"), t);
   snprintf(t, sizeof(t), "%s, %d dBm", reseau::ssid(), reseau::rssi());
   ligneTable(h, "WiFi", t);
-  ligneTable(h, "Adresse", reseau::ip().c_str());
-  snprintf(t, sizeof(t), "%d sur %d", annuaire::nombre(), annuaire::kMax);
-  ligneTable(h, "Services", t);
-  snprintf(t, sizeof(t), "%u Ko utilisés sur %u", unsigned(fichiers::utilise() / 1024),
-           unsigned(fichiers::total() / 1024));
-  ligneTable(h, "Stockage", fichiers::monte() ? t : "absent");
-  h += F("</table><p class=note>Le portail reste ouvert tant que la page P52 est affichée sur le Minitel. "
-         "Le code change à chaque ouverture.</p>");
+  ligneTable(h, tr("Adresse", "Address", "Adres"), reseau::ip().c_str());
+  snprintf(t, sizeof(t), tr("%d sur %d", "%d of %d", "%d van %d"), annuaire::nombre(), annuaire::kMax);
+  ligneTable(h, tr("Services", "Services", "Diensten"), t);
+  snprintf(t, sizeof(t), tr("%u Ko utilisés sur %u", "%u KB used of %u", "%u KB gebruikt van %u"),
+           unsigned(fichiers::utilise() / 1024), unsigned(fichiers::total() / 1024));
+  ligneTable(h, tr("Stockage", "Storage", "Opslag"), fichiers::monte() ? t : tr("absent", "missing", "ontbreekt"));
+  ligneTable(h, tr("Langue", "Language", "Taal"), langue::nom(langue::courante()));
+  h += F("</table><p class=note>");
+  h += tr("Le portail reste ouvert tant que la page P52 est affichée sur le Minitel. Le code change à chaque "
+          "ouverture.",
+          "The portal stays open as long as page P52 is shown on the Minitel. The code changes at each opening.",
+          "Het portaal blijft open zolang pagina P52 op de Minitel staat. De code wijzigt bij elke opening.");
+  h += F("</p>");
   pied(h);
   envoyer(h);
 }
@@ -294,9 +316,13 @@ void pageAccueil() {
 
 void listeAnnuaire(const char* texte, bool erreur) {
   String h;
-  entete(h, "Annuaire", "/annuaire");
+  entete(h, tr("Annuaire", "Directory", "Gids"), "/annuaire");
   message(h, texte, erreur);
-  h += F("<table><tr><th>Code</th><th>Nom</th><th>Adresse</th><th></th></tr>");
+  h += F("<table><tr><th>Code</th><th>");
+  h += tr("Nom", "Name", "Naam");
+  h += F("</th><th>");
+  h += tr("Adresse", "Address", "Adres");
+  h += F("</th><th></th></tr>");
   for (int i = 0; i < annuaire::nombre(); ++i) {
     const annuaire::Fiche& f = annuaire::fiche(i);
     h += F("<tr><td><a href='/fiche?code=");
@@ -318,23 +344,42 @@ void listeAnnuaire(const char* texte, bool erreur) {
       h += unsigned(f.port);
     }
     if (f.proto == ses::Protocole::Ws || f.proto == ses::Protocole::Wss) echapper(h, f.chemin);
-    h += F("</td><td><form class=ligne method=post action=/supprimer onsubmit=\"return confirm('Supprimer ");
+    h += F("</td><td><form class=ligne method=post action=/supprimer onsubmit=\"return confirm('");
+    h += tr("Supprimer ", "Delete ", "Verwijderen: ");
     echapper(h, f.code);
-    h += F(" ?')\"><input type=hidden name=code value='");
+    h += tr(" ?", "?", "?");
+    h += F("')\"><input type=hidden name=code value='");
     echapper(h, f.code);
-    h += F("'><button class=danger title=Supprimer>X</button></form></td></tr>");
+    h += F("'><button class=danger title='");
+    h += tr("Supprimer", "Delete", "Verwijderen");
+    h += F("'>X</button></form></td></tr>");
   }
   h += F("</table>");
   char t[48];
-  snprintf(t, sizeof(t), "<p class=note>%d services sur %d.</p>", annuaire::nombre(), annuaire::kMax);
+  snprintf(t, sizeof(t), tr("<p class=note>%d services sur %d.</p>", "<p class=note>%d services of %d.</p>",
+                            "<p class=note>%d diensten van %d.</p>"),
+           annuaire::nombre(), annuaire::kMax);
   h += t;
-  h += F("<p><a href=/fiche>Nouveau service</a> &nbsp; <a href=/annuaire.json>Exporter (JSON)</a></p>"
-         "<h2>Importer</h2><form method=post action=/importer enctype=multipart/form-data>"
+  h += F("<p><a href=/fiche>");
+  h += tr("Nouveau service", "New service", "Nieuwe dienst");
+  h += F("</a> &nbsp; <a href=/annuaire.json>");
+  h += tr("Exporter (JSON)", "Export (JSON)", "Exporteren (JSON)");
+  h += F("</a></p><h2>");
+  h += tr("Importer", "Import", "Importeren");
+  h += F("</h2><form method=post action=/importer enctype=multipart/form-data>"
          "<input type=file name=fichier accept='.json,application/json' required>"
-         "<label class=c><input type=checkbox name=tout value=1>Remplacer tout l'annuaire</label>"
-         "<p class=note>Sans cette case, les services du fichier s'ajoutent ; un code déjà présent "
-         "remplace sa fiche. Les mots de passe SSH sont en clair dans le fichier exporté.</p>"
-         "<button>Importer</button></form>");
+         "<label class=c><input type=checkbox name=tout value=1>");
+  h += tr("Remplacer tout l'annuaire", "Replace the whole directory", "De hele gids vervangen");
+  h += F("</label><p class=note>");
+  h += tr("Sans cette case, les services du fichier s'ajoutent ; un code déjà présent remplace sa fiche. Les mots "
+          "de passe SSH sont en clair dans le fichier exporté.",
+          "Without this box, the services of the file are added; a code already present replaces its entry. SSH "
+          "passwords are in clear in the exported file.",
+          "Zonder dit vakje worden de diensten uit het bestand toegevoegd; een bestaande code vervangt zijn fiche. "
+          "SSH-wachtwoorden staan leesbaar in het geëxporteerde bestand.");
+  h += F("</p><button>");
+  h += tr("Importer", "Import", "Importeren");
+  h += F("</button></form>");
   pied(h);
   envoyer(h);
 }
@@ -342,63 +387,105 @@ void listeAnnuaire(const char* texte, bool erreur) {
 void pageAnnuaire() {
   if (!autorise()) return;
   const String m = serveur->arg("m");
-  const char* texte = m == "enr" ? "Fiche enregistrée." : m == "sup" ? "Fiche supprimée." : "";
+  const char* texte = m == "enr"   ? tr("Fiche enregistrée.", "Entry saved.", "Fiche opgeslagen.")
+                      : m == "sup" ? tr("Fiche supprimée.", "Entry deleted.", "Fiche verwijderd.")
+                                   : "";
   listeAnnuaire(texte, false);
 }
 
 void formulaireFiche(const annuaire::Fiche& f, const char* ancien, const char* erreur) {
   String h;
-  entete(h, ancien[0] ? "Modifier un service" : "Nouveau service", "/annuaire");
+  entete(h, ancien[0] ? tr("Modifier un service", "Edit a service", "Dienst wijzigen")
+                      : tr("Nouveau service", "New service", "Nieuwe dienst"),
+         "/annuaire");
   message(h, erreur, true);
   h += F("<form method=post action=/fiche><input type=hidden name=ancien value='");
   echapper(h, ancien);
   h += F("'>");
-  champTexte(h, "url", "Adresse complète (facultatif, remplit protocole, hôte, port et chemin)", "", 160, "text",
-             "placeholder='wss://exemple.fr:8080/ws  ou  ssh://moi@serveur'");
+  champTexte(h, "url",
+             tr("Adresse complète (facultatif, remplit protocole, hôte, port et chemin)",
+                "Full address (optional, fills in protocol, host, port and path)",
+                "Volledig adres (optioneel, vult protocol, host, poort en pad in)"),
+             "", 160, "text",
+             tr("placeholder='wss://exemple.fr:8080/ws  ou  ssh://moi@serveur'",
+                "placeholder='wss://example.com:8080/ws  or  ssh://me@server'",
+                "placeholder='wss://voorbeeld.nl:8080/ws  of  ssh://ik@server'"));
   h += F("<div class=grille>");
-  champTexte(h, "code", "Code (tapé au Sommaire)", f.code, sizeof(f.code), "text", "required");
-  champTexte(h, "nom", "Nom", f.nom, sizeof(f.nom));
-  h += F("<label>Protocole<select name=protocole>");
+  champTexte(h, "code", tr("Code (tapé au Sommaire)", "Code (typed in the main menu)", "Code (getypt in het hoofdmenu)"),
+             f.code, sizeof(f.code), "text", "required");
+  champTexte(h, "nom", tr("Nom", "Name", "Naam"), f.nom, sizeof(f.nom));
+  h += F("<label>");
+  h += tr("Protocole", "Protocol", "Protocol");
+  h += F("<select name=protocole>");
   option(h, "ws", "WebSocket", f.proto == ses::Protocole::Ws);
   option(h, "wss", "WebSocket TLS", f.proto == ses::Protocole::Wss);
   option(h, "telnet", "Telnet", f.proto == ses::Protocole::Telnet);
   option(h, "ssh", "SSH", f.proto == ses::Protocole::Ssh);
   h += F("</select></label>");
-  h += F("<label>Affichage<select name=affichage>");
-  option(h, "videotex", "Vidéotex brut", f.affichage == annuaire::Affichage::Videotex);
-  option(h, "texte40", "Texte 40 colonnes", f.affichage == annuaire::Affichage::Texte40);
-  option(h, "texte80", "Texte 80 colonnes", f.affichage == annuaire::Affichage::Texte80);
+  h += F("<label>");
+  h += tr("Affichage", "Display", "Weergave");
+  h += F("<select name=affichage>");
+  option(h, "videotex", annuaire::nomAffichage(annuaire::Affichage::Videotex),
+         f.affichage == annuaire::Affichage::Videotex);
+  option(h, "texte40", annuaire::nomAffichage(annuaire::Affichage::Texte40), f.affichage == annuaire::Affichage::Texte40);
+  option(h, "texte80", annuaire::nomAffichage(annuaire::Affichage::Texte80), f.affichage == annuaire::Affichage::Texte80);
   h += F("</select></label>");
-  champTexte(h, "hote", "Hôte", f.hote, sizeof(f.hote));
+  champTexte(h, "hote", tr("Hôte", "Host", "Host"), f.hote, sizeof(f.hote));
   char t[8];
   snprintf(t, sizeof(t), "%u", unsigned(f.port));
-  champTexte(h, "port", "Port (0 : celui du protocole)", t, 6, "number", "min=0 max=65535");
-  champTexte(h, "chemin", "Chemin (WebSocket)", f.chemin, sizeof(f.chemin));
-  champTexte(h, "sousProtocole", "Sous-protocole (WebSocket)", f.sousProto, sizeof(f.sousProto));
+  champTexte(h, "port", tr("Port (0 : celui du protocole)", "Port (0: the protocol's own)", "Poort (0: die van het protocol)"),
+             t, 6, "number", "min=0 max=65535");
+  champTexte(h, "chemin", tr("Chemin (WebSocket)", "Path (WebSocket)", "Pad (WebSocket)"), f.chemin, sizeof(f.chemin));
+  champTexte(h, "sousProtocole", tr("Sous-protocole (WebSocket)", "Subprotocol (WebSocket)", "Subprotocol (WebSocket)"),
+             f.sousProto, sizeof(f.sousProto));
   snprintf(t, sizeof(t), "%u", unsigned(f.pingS));
-  champTexte(h, "ping", "Ping en secondes (WebSocket, 0 : aucun)", t, 4, "number", "min=0 max=600");
-  champTexte(h, "utilisateur", "Utilisateur (SSH)", f.utilisateur, sizeof(f.utilisateur));
-  champTexte(h, "motDePasse", "Mot de passe (SSH)", "", sizeof(f.motDePasse), "password",
-             f.motDePasse[0] ? "placeholder='(inchangé si vide)' autocomplete=new-password"
-                             : "placeholder='(demandé à chaque appel si vide)' autocomplete=new-password");
-  h += F("<label>Clé SSH (essayée avant le mot de passe)<select name=cle>");
-  option(h, "", "aucune", !f.cle[0]);
+  champTexte(h, "ping",
+             tr("Ping en secondes (WebSocket, 0 : aucun)", "Ping in seconds (WebSocket, 0: none)",
+                "Ping in seconden (WebSocket, 0: geen)"),
+             t, 4, "number", "min=0 max=600");
+  champTexte(h, "utilisateur", tr("Utilisateur (SSH)", "User (SSH)", "Gebruiker (SSH)"), f.utilisateur,
+             sizeof(f.utilisateur));
+  champTexte(h, "motDePasse", tr("Mot de passe (SSH)", "Password (SSH)", "Wachtwoord (SSH)"), "", sizeof(f.motDePasse),
+             "password",
+             f.motDePasse[0] ? tr("placeholder='(inchangé si vide)' autocomplete=new-password",
+                                  "placeholder='(unchanged if empty)' autocomplete=new-password",
+                                  "placeholder='(ongewijzigd indien leeg)' autocomplete=new-password")
+                             : tr("placeholder='(demandé à chaque appel si vide)' autocomplete=new-password",
+                                  "placeholder='(asked at each call if empty)' autocomplete=new-password",
+                                  "placeholder='(gevraagd bij elke oproep indien leeg)' autocomplete=new-password"));
+  h += F("<label>");
+  h += tr("Clé SSH (essayée avant le mot de passe)", "SSH key (tried before the password)",
+          "SSH-sleutel (geprobeerd voor het wachtwoord)");
+  h += F("<select name=cle>");
+  option(h, "", tr("aucune", "none", "geen"), !f.cle[0]);
   bool dansLaListe = false;
   cles::lister([&](const char* nom) {
     option(h, nom, nom, strcmp(nom, f.cle) == 0);
     dansLaListe |= strcmp(nom, f.cle) == 0;
   });
   if (f.cle[0] && !dansLaListe) {
-    String l = String(f.cle) + " (absente)";
+    String l = String(f.cle) + tr(" (absente)", " (missing)", " (ontbreekt)");
     option(h, f.cle, l.c_str(), true);
   }
   h += F("</select></label></div>");
-  caseACocher(h, "echo", "Écho local des touches", f.echo);
-  caseACocher(h, "rouleau", "Mode rouleau (défilement)", f.defilement);
-  caseACocher(h, "finTransmise", "CONNEXION/FIN transmise au serveur", f.finTransmise);
-  caseACocher(h, "reconnexion", "Reconnexion automatique après une coupure (WebSocket)", f.reconnexion);
-  if (f.motDePasse[0]) caseACocher(h, "oublierMdp", "Effacer le mot de passe mémorisé", false);
-  h += F("<button>Enregistrer</button> &nbsp; <a href=/annuaire>Annuler</a></form>");
+  caseACocher(h, "echo", tr("Écho local des touches", "Local echo of keys", "Lokale echo van toetsen"), f.echo);
+  caseACocher(h, "rouleau", tr("Mode rouleau (défilement)", "Scroll mode", "Rolmodus (scrollen)"), f.defilement);
+  caseACocher(h, "finTransmise",
+              tr("CONNEXION/FIN transmise au serveur", "CONNEXION/FIN sent to the server", "CONNEXION/FIN naar de server"),
+              f.finTransmise);
+  caseACocher(h, "reconnexion",
+              tr("Reconnexion automatique après une coupure (WebSocket)", "Automatic reconnection after a drop (WebSocket)",
+                 "Automatisch herverbinden na onderbreking (WebSocket)"),
+              f.reconnexion);
+  if (f.motDePasse[0]) {
+    caseACocher(h, "oublierMdp", tr("Effacer le mot de passe mémorisé", "Erase the saved password",
+                                    "Bewaard wachtwoord wissen"), false);
+  }
+  h += F("<button>");
+  h += tr("Enregistrer", "Save", "Opslaan");
+  h += F("</button> &nbsp; <a href=/annuaire>");
+  h += tr("Annuler", "Cancel", "Annuleren");
+  h += F("</a></form>");
   pied(h);
   envoyer(h);
 }
@@ -408,7 +495,7 @@ void pageFiche() {
   const String code = serveur->arg("code");
   const int i = code.length() ? annuaire::chercher(code.c_str()) : -1;
   if (code.length() && i < 0) {
-    listeAnnuaire("Ce service n'existe plus.", true);
+    listeAnnuaire(tr("Ce service n'existe plus.", "This service no longer exists.", "Deze dienst bestaat niet meer."), true);
     return;
   }
   annuaire::Fiche f;
@@ -447,7 +534,7 @@ void enregistrerFiche() {
     // L'adresse complète l'emporte sur les champs séparés.
     annuaire::Fiche a;
     if (url.length() > 150) {
-      erreur = "Adresse complète trop longue";
+      erreur = tr("Adresse complète trop longue", "Full address too long", "Volledig adres te lang");
     } else if (annuaire::lireAdresse(url.c_str(), a, minitel && minitel->avance(), &erreur)) {
       f.proto = a.proto;
       strlcpy(f.hote, a.hote, sizeof(f.hote));
@@ -458,12 +545,14 @@ void enregistrerFiche() {
     }
   }
   if (!erreur) erreur = annuaire::verifier(f, i);
-  if (!erreur && annuaire::enregistrer(f, i) < 0) erreur = "Annuaire plein (30 services)";
+  if (!erreur && annuaire::enregistrer(f, i) < 0) {
+    erreur = tr("Annuaire plein (30 services)", "Directory full (30 services)", "Gids vol (30 diensten)");
+  }
   if (erreur) {
     formulaireFiche(f, ancien.c_str(), erreur);
     return;
   }
-  noter("Fiche %s enregistrée", f.code);
+  noter(tr("Fiche %s enregistrée", "Entry %s saved", "Fiche %s opgeslagen"), f.code);
   rediriger("/annuaire?m=enr");
 }
 
@@ -471,7 +560,7 @@ void supprimerFiche() {
   if (!autorise()) return;
   const int i = annuaire::chercher(serveur->arg("code").c_str());
   if (i >= 0) {
-    noter("Fiche %s supprimée", annuaire::fiche(i).code);
+    noter(tr("Fiche %s supprimée", "Entry %s deleted", "Fiche %s verwijderd"), annuaire::fiche(i).code);
     annuaire::supprimer(i);
   }
   rediriger("/annuaire?m=sup");
@@ -483,7 +572,7 @@ void exporterAnnuaire() {
   annuaire::exporter(j);
   serveur->sendHeader("Content-Disposition", "attachment; filename=\"annuaire-esptel.json\"");
   serveur->send(200, "application/json; charset=utf-8", j);
-  noter("Annuaire exporté");
+  noter("%s", tr("Annuaire exporté", "Directory exported", "Gids geëxporteerd"));
 }
 
 void libererImport() {
@@ -520,12 +609,14 @@ void importerAnnuaire() {
   }
   char t[160];
   if (!tamponImport) {
-    listeAnnuaire("Fichier non reçu (mémoire insuffisante ?)", true);
+    listeAnnuaire(tr("Fichier non reçu (mémoire insuffisante ?)", "File not received (not enough memory?)",
+                     "Bestand niet ontvangen (onvoldoende geheugen?)"), true);
     return;
   }
   if (importTropGros) {
     libererImport();
-    snprintf(t, sizeof(t), "Fichier trop gros (%u Ko au plus)", unsigned(kTailleImportMax / 1024));
+    snprintf(t, sizeof(t), tr("Fichier trop gros (%u Ko au plus)", "File too big (%u KB at most)", "Bestand te groot (max. %u KB)"),
+             unsigned(kTailleImportMax / 1024));
     listeAnnuaire(t, true);
     return;
   }
@@ -534,16 +625,20 @@ void importerAnnuaire() {
   const bool ok = annuaire::importer(tamponImport, serveur->hasArg("tout"), b);
   libererImport();
   if (!ok) {
-    snprintf(t, sizeof(t), "JSON illisible : %s (octet %u). Rien n'a changé.", b.erreur, unsigned(b.position));
+    snprintf(t, sizeof(t), tr("JSON illisible : %s (octet %u). Rien n'a changé.", "Unreadable JSON: %s (byte %u). Nothing changed.",
+                              "Onleesbare JSON: %s (byte %u). Niets gewijzigd."), b.erreur, unsigned(b.position));
     listeAnnuaire(t, true);
     return;
   }
-  noter("Import : %d ajoutés, %d remplacés", b.ajoutees, b.remplacees);
+  noter(tr("Import : %d ajoutés, %d remplacés", "Import: %d added, %d replaced", "Import: %d toegevoegd, %d vervangen"),
+        b.ajoutees, b.remplacees);
   if (b.refusees) {
-    snprintf(t, sizeof(t), "%d ajoutés, %d remplacés, %d refusés (%s).", b.ajoutees, b.remplacees, b.refusees,
-             b.premierRefus);
+    snprintf(t, sizeof(t), tr("%d ajoutés, %d remplacés, %d refusés (%s).", "%d added, %d replaced, %d refused (%s).",
+                              "%d toegevoegd, %d vervangen, %d geweigerd (%s)."),
+             b.ajoutees, b.remplacees, b.refusees, b.premierRefus);
   } else {
-    snprintf(t, sizeof(t), "%d ajoutés, %d remplacés.", b.ajoutees, b.remplacees);
+    snprintf(t, sizeof(t), tr("%d ajoutés, %d remplacés.", "%d added, %d replaced.", "%d toegevoegd, %d vervangen."),
+             b.ajoutees, b.remplacees);
   }
   listeAnnuaire(t, b.refusees > 0);
 }
@@ -553,34 +648,59 @@ void importerAnnuaire() {
 void formulaireReglages(const char* texte) {
   const reglages::Valeurs& v = reglages::lire();
   String h;
-  entete(h, "Réglages", "/reglages");
+  entete(h, tr("Réglages", "Settings", "Instellingen"), "/reglages");
   message(h, texte);
-  h += F("<form method=post action=/reglages>");
-  caseACocher(h, "bruit", "Bruit de connexion (deux bips au début d'un appel)", v.bruit);
-  caseACocher(h, "cout", "Coût en fin d'appel (tarif 3615 de 1990)", v.cout);
+  h += F("<form method=post action=/reglages><label>");
+  h += tr("Langue (Minitel et portail)", "Language (Minitel and portal)", "Taal (Minitel en portaal)");
+  h += F("<select name=langue>");
+  for (int i = 0; i < langue::kNombre; ++i) {
+    const auto l = static_cast<langue::Langue>(i);
+    option(h, langue::code(l), langue::nom(l), v.choixLangue == l);
+  }
+  h += F("</select></label>");
+  caseACocher(h, "bruit",
+              tr("Bruit de connexion (deux bips au début d'un appel)", "Connection sound (two beeps when a call starts)",
+                 "Verbindingsgeluid (twee piepjes bij het begin van een oproep)"),
+              v.bruit);
+  caseACocher(h, "cout",
+              tr("Coût en fin d'appel (tarif 3615 de 1990)", "Cost after a call (1990 3615 rate)",
+                 "Kosten na afloop (3615-tarief van 1990)"),
+              v.cout);
   char t[8];
-  h += F("<label>Délai de la mire<select name=mire>");
+  h += F("<label>");
+  h += tr("Délai de la mire", "Welcome screen delay", "Wachttijd startscherm");
+  h += F("<select name=mire>");
   for (uint8_t s : {3, 8, 15, 30}) {
     snprintf(t, sizeof(t), "%u", s);
     char l[12];
     snprintf(l, sizeof(l), "%u s", s);
     option(h, t, l, v.mireS == s);
   }
-  h += F("</select></label><label>Retour après la fin de connexion<select name=fin>");
+  h += F("</select></label><label>");
+  h += tr("Retour après la fin de connexion", "Return after the end of a call", "Terug na het einde van een oproep");
+  h += F("<select name=fin>");
   for (uint8_t s : {5, 15, 30, 0}) {
     snprintf(t, sizeof(t), "%u", s);
     char l[12];
     if (s) snprintf(l, sizeof(l), "%u s", s);
-    else strlcpy(l, "jamais", sizeof(l));
+    else strlcpy(l, tr("jamais", "never", "nooit"), sizeof(l));
     option(h, t, l, v.finS == s);
   }
-  h += F("</select></label><label>Vitesse du Minitel (au prochain démarrage)<select name=vitesse>");
+  h += F("</select></label><label>");
+  h += tr("Vitesse du Minitel (au prochain démarrage)", "Minitel speed (at next start-up)",
+          "Snelheid van de Minitel (bij volgende start)");
+  h += F("<select name=vitesse>");
   for (uint16_t s : {0, 1200, 4800, 9600}) {
     snprintf(t, sizeof(t), "%u", s);
     option(h, t, s ? t : "auto", v.vitesse == s);
   }
-  h += F("</select></label><p class=note>9600 bauds n'existe que sur le Minitel 2 ; le Minitel 1 reste à "
-         "1200.</p><button>Enregistrer</button></form>");
+  h += F("</select></label><p class=note>");
+  h += tr("9600 bauds n'existe que sur le Minitel 2 ; le Minitel 1 reste à 1200.",
+          "9600 baud only exists on the Minitel 2; the Minitel 1 stays at 1200.",
+          "9600 baud bestaat alleen op de Minitel 2; de Minitel 1 blijft op 1200.");
+  h += F("</p><button>");
+  h += tr("Enregistrer", "Save", "Opslaan");
+  h += F("</button></form>");
   pied(h);
   envoyer(h);
 }
@@ -601,36 +721,63 @@ void enregistrerReglages() {
   if (fin == 0 || fin == 5 || fin == 15 || fin == 30) v.finS = uint8_t(fin);
   const long vitesse = serveur->arg("vitesse").toInt();
   if (vitesse == 0 || vitesse == 1200 || vitesse == 4800 || vitesse == 9600) v.vitesse = uint16_t(vitesse);
-  reglages::enregistrer(v);
-  noter("Réglages enregistrés");
-  formulaireReglages("Réglages enregistrés.");
+  const langue::Langue avant = v.choixLangue;
+  v.choixLangue = langue::depuisCode(serveur->arg("langue").c_str(), v.choixLangue);
+  reglages::enregistrer(v);  // la nouvelle langue vaut dès cette réponse
+  // Une autre langue : P52 est redessinée en entier, sinon seul le journal change.
+  if (v.choixLangue != avant) langueChangee = true;
+  noter("%s", tr("Réglages enregistrés", "Settings saved", "Instellingen opgeslagen"));
+  formulaireReglages(tr("Réglages enregistrés.", "Settings saved.", "Instellingen opgeslagen."));
 }
 
 // ------------------------------------------------------------------ WiFi
 
 void listeWifi(const char* texte, bool erreur) {
   String h;
-  entete(h, "Réseaux WiFi", "/wifi");
+  entete(h, tr("Réseaux WiFi", "WiFi networks", "WiFi-netwerken"), "/wifi");
   message(h, texte, erreur);
-  h += F("<p class=note>Essayés dans cet ordre au démarrage et après une coupure.</p><table>");
+  h += F("<p class=note>");
+  h += tr("Essayés dans cet ordre au démarrage et après une coupure.", "Tried in this order at start-up and after a drop.",
+          "In deze volgorde geprobeerd bij het opstarten en na een onderbreking.");
+  h += F("</p><table>");
   for (int i = 0; i < reseau::nbMemorises(); ++i) {
     h += F("<tr><td>");
     echapper(h, reseau::memorise(i));
     if (strcmp(reseau::memorise(i), reseau::ssid()) == 0 && reseau::etat() == reseau::Etat::Connecte) {
-      h += F(" <span class=note>(connecté)</span>");
+      h += F(" <span class=note>");
+      h += tr("(connecté)", "(connected)", "(verbonden)");
+      h += F("</span>");
     }
-    h += F("</td><td><form class=ligne method=post action=/wifi/oublier onsubmit=\"return confirm('Oublier ce "
-           "réseau ?')\"><input type=hidden name=ssid value='");
+    h += F("</td><td><form class=ligne method=post action=/wifi/oublier onsubmit=\"return confirm('");
+    h += tr("Oublier ce réseau ?", "Forget this network?", "Dit netwerk vergeten?");
+    h += F("')\"><input type=hidden name=ssid value='");
     echapper(h, reseau::memorise(i));
-    h += F("'><button class=danger>Oublier</button></form></td></tr>");
+    h += F("'><button class=danger>");
+    h += tr("Oublier", "Forget", "Vergeten");
+    h += F("</button></form></td></tr>");
   }
-  if (reseau::nbMemorises() == 0) h += F("<tr><td>Aucun réseau mémorisé.</td></tr>");
-  h += F("</table><h2>Ajouter un réseau</h2><form method=post action=/wifi/ajouter>");
-  champTexte(h, "ssid", "Nom du réseau", "", reseau::kTailleSsid, "text", "required");
-  champTexte(h, "mdp", "Mot de passe (vide pour un réseau ouvert)", "", reseau::kTailleMdp, "password",
-             "autocomplete=new-password");
-  h += F("<p class=note>Le réseau est mémorisé sans connexion immédiate : la liaison en cours, et donc ce "
-         "portail, restent. Un réseau déjà connu change de mot de passe.</p><button>Ajouter</button></form>");
+  if (reseau::nbMemorises() == 0) {
+    h += F("<tr><td>");
+    h += tr("Aucun réseau mémorisé.", "No saved network.", "Geen bewaard netwerk.");
+    h += F("</td></tr>");
+  }
+  h += F("</table><h2>");
+  h += tr("Ajouter un réseau", "Add a network", "Netwerk toevoegen");
+  h += F("</h2><form method=post action=/wifi/ajouter>");
+  champTexte(h, "ssid", tr("Nom du réseau", "Network name", "Netwerknaam"), "", reseau::kTailleSsid, "text", "required");
+  champTexte(h, "mdp", tr("Mot de passe (vide pour un réseau ouvert)", "Password (empty for an open network)",
+                          "Wachtwoord (leeg voor een open netwerk)"),
+             "", reseau::kTailleMdp, "password", "autocomplete=new-password");
+  h += F("<p class=note>");
+  h += tr("Le réseau est mémorisé sans connexion immédiate : la liaison en cours, et donc ce portail, restent. Un "
+          "réseau déjà connu change de mot de passe.",
+          "The network is saved without connecting right away: the current link, and so this portal, stay up. A "
+          "network already known gets its password changed.",
+          "Het netwerk wordt bewaard zonder meteen te verbinden: de huidige verbinding, en dus dit portaal, blijven. "
+          "Een bekend netwerk krijgt een nieuw wachtwoord.");
+  h += F("</p><button>");
+  h += tr("Ajouter", "Add", "Toevoegen");
+  h += F("</button></form>");
   pied(h);
   envoyer(h);
 }
@@ -645,29 +792,34 @@ void ajouterWifi() {
   const String s = serveur->arg("ssid");
   const String p = serveur->arg("mdp");
   if (!s.length() || s.length() >= reseau::kTailleSsid || p.length() >= reseau::kTailleMdp) {
-    listeWifi("Nom ou mot de passe trop long.", true);
+    listeWifi(tr("Nom ou mot de passe trop long.", "Name or password too long.", "Naam of wachtwoord te lang."), true);
     return;
   }
   if (p.length() && p.length() < 8) {
-    listeWifi("Un mot de passe WPA fait au moins 8 caractères.", true);
+    listeWifi(tr("Un mot de passe WPA fait au moins 8 caractères.", "A WPA password has at least 8 characters.",
+                 "Een WPA-wachtwoord heeft minstens 8 tekens."), true);
     return;
   }
   if (!reseau::ajouter(s.c_str(), p.c_str())) {
-    listeWifi("Liste pleine (5 réseaux) : oubliez-en un d'abord.", true);
+    listeWifi(tr("Liste pleine (5 réseaux) : oubliez-en un d'abord.", "List full (5 networks): forget one first.",
+                 "Lijst vol (5 netwerken): vergeet er eerst een."), true);
     return;
   }
-  noter("WiFi %s mémorisé", s.c_str());
-  listeWifi("Réseau mémorisé.", false);
+  noter(tr("WiFi %s mémorisé", "WiFi %s saved", "WiFi %s bewaard"), s.c_str());
+  listeWifi(tr("Réseau mémorisé.", "Network saved.", "Netwerk bewaard."), false);
 }
 
 void oublierWifi() {
   if (!autorise()) return;
   const int i = reseau::indiceMemorise(serveur->arg("ssid").c_str());
   if (i >= 0) {
-    noter("WiFi %s oublié", reseau::memorise(i));
+    noter(tr("WiFi %s oublié", "WiFi %s forgotten", "WiFi %s vergeten"), reseau::memorise(i));
     reseau::oublier(i);
   }
-  listeWifi(i >= 0 ? "Réseau oublié (la liaison en cours reste)." : nullptr, false);
+  listeWifi(i >= 0 ? tr("Réseau oublié (la liaison en cours reste).", "Network forgotten (the current link stays).",
+                        "Netwerk vergeten (de huidige verbinding blijft).")
+                   : nullptr,
+            false);
 }
 
 
@@ -675,11 +827,19 @@ void oublierWifi() {
 
 void listeCles(const char* texte, bool erreur) {
   String h;
-  entete(h, "Clés SSH", "/cles");
+  entete(h, tr("Clés SSH", "SSH keys", "SSH-sleutels"), "/cles");
   message(h, texte, erreur);
-  h += F("<p class=note>Une fiche SSH nomme sa clé ; l'appel l'essaie avant le mot de passe. Les clés sont "
-         "gardées sans phrase de passe dans la mémoire de l'ESP32 : qui a la carte en main peut les lire. "
-         "Mettez la ligne publique dans ~/.ssh/authorized_keys du serveur.</p>");
+  h += F("<p class=note>");
+  h += tr("Une fiche SSH nomme sa clé ; l'appel l'essaie avant le mot de passe. Les clés sont gardées sans phrase de "
+          "passe dans la mémoire de l'ESP32 : qui a la carte en main peut les lire. Mettez la ligne publique dans "
+          "~/.ssh/authorized_keys du serveur.",
+          "An SSH entry names its key; the call tries it before the password. Keys are kept without passphrase in the "
+          "ESP32 memory: whoever holds the board can read them. Put the public line in ~/.ssh/authorized_keys on the "
+          "server.",
+          "Een SSH-fiche noemt zijn sleutel; de oproep probeert die vóór het wachtwoord. De sleutels worden zonder "
+          "wachtzin in het ESP32-geheugen bewaard: wie de kaart in handen heeft, kan ze lezen. Zet de publieke regel "
+          "in ~/.ssh/authorized_keys op de server.");
+  h += F("</p>");
   int n = 0;
   cles::lister([&](const char* nom) {
     ++n;
@@ -688,34 +848,59 @@ void listeCles(const char* texte, bool erreur) {
     h += F("<h2>");
     echapper(h, nom);
     h += F("</h2><table>");
-    ligneTable(h, "Type", lisible ? d.type : "illisible");
-    if (lisible) ligneTable(h, "Empreinte", d.empreinte);
+    ligneTable(h, "Type", lisible ? d.type : tr("illisible", "unreadable", "onleesbaar"));
+    if (lisible) ligneTable(h, tr("Empreinte", "Fingerprint", "Vingerafdruk"), d.empreinte);
     h += F("</table>");
     if (lisible && d.publique.length()) {
-      h += F("<label>Clé publique<textarea readonly rows=3 onclick='this.select()'>");
+      h += F("<label>");
+      h += tr("Clé publique", "Public key", "Publieke sleutel");
+      h += F("<textarea readonly rows=3 onclick='this.select()'>");
       echapper(h, d.publique.c_str());
       h += F("</textarea></label>");
     }
-    h += F("<form class=ligne method=post action=/cles/supprimer onsubmit=\"return confirm('Supprimer la clé ");
+    h += F("<form class=ligne method=post action=/cles/supprimer onsubmit=\"return confirm('");
+    h += tr("Supprimer la clé ", "Delete key ", "Sleutel verwijderen: ");
     echapper(h, nom);
-    h += F(" ?')\"><input type=hidden name=nom value='");
+    h += tr(" ?", "?", "?");
+    h += F("')\"><input type=hidden name=nom value='");
     echapper(h, nom);
-    h += F("'><button class=danger>Supprimer</button></form>");
+    h += F("'><button class=danger>");
+    h += tr("Supprimer", "Delete", "Verwijderen");
+    h += F("</button></form>");
   });
-  if (n == 0) h += F("<p>Aucune clé.</p>");
+  if (n == 0) {
+    h += F("<p>");
+    h += tr("Aucune clé.", "No key.", "Geen sleutel.");
+    h += F("</p>");
+  }
   char t[64];
-  snprintf(t, sizeof(t), "<p class=note>Clés : %d sur %d.</p>", n, cles::kMax);
+  snprintf(t, sizeof(t), tr("<p class=note>Clés : %d sur %d.</p>", "<p class=note>Keys: %d of %d.</p>",
+                            "<p class=note>Sleutels: %d van %d.</p>"),
+           n, cles::kMax);
   h += t;
-  h += F("<h2>Générer une clé Ed25519</h2><form method=post action=/cles/generer>");
-  champTexte(h, "nom", "Nom (a-z, 0-9, - ou _)", "", cles::kTailleNom, "text", "required pattern='[a-z0-9_-]+'");
-  h += F("<button>Générer</button></form>"
-         "<h2>Déposer une clé privée</h2><form method=post action=/cles/importer>");
-  champTexte(h, "nom", "Nom (a-z, 0-9, - ou _)", "", cles::kTailleNom, "text", "required pattern='[a-z0-9_-]+'");
-  h += F("<label>Fichier (id_ed25519, id_rsa...)<input type=file id=fc></label>"
-         "<label>Ou texte collé<textarea name=texte id=tc rows=6 required "
+  const char* nomCle = tr("Nom (a-z, 0-9, - ou _)", "Name (a-z, 0-9, - or _)", "Naam (a-z, 0-9, - of _)");
+  h += F("<h2>");
+  h += tr("Générer une clé Ed25519", "Generate an Ed25519 key", "Een Ed25519-sleutel genereren");
+  h += F("</h2><form method=post action=/cles/generer>");
+  champTexte(h, "nom", nomCle, "", cles::kTailleNom, "text", "required pattern='[a-z0-9_-]+'");
+  h += F("<button>");
+  h += tr("Générer", "Generate", "Genereren");
+  h += F("</button></form><h2>");
+  h += tr("Déposer une clé privée", "Upload a private key", "Een privésleutel plaatsen");
+  h += F("</h2><form method=post action=/cles/importer>");
+  champTexte(h, "nom", nomCle, "", cles::kTailleNom, "text", "required pattern='[a-z0-9_-]+'");
+  h += F("<label>");
+  h += tr("Fichier (id_ed25519, id_rsa...)", "File (id_ed25519, id_rsa...)", "Bestand (id_ed25519, id_rsa...)");
+  h += F("<input type=file id=fc></label><label>");
+  h += tr("Ou texte collé", "Or pasted text", "Of geplakte tekst");
+  h += F("<textarea name=texte id=tc rows=6 required "
          "placeholder='-----BEGIN OPENSSH PRIVATE KEY-----'></textarea></label>");
-  champTexte(h, "phrase", "Phrase de passe (si la clé en a une)", "", 128, "password", "autocomplete=off");
-  h += F("<button>Déposer</button></form>"
+  champTexte(h, "phrase", tr("Phrase de passe (si la clé en a une)", "Passphrase (if the key has one)",
+                             "Wachtzin (als de sleutel er een heeft)"),
+             "", 128, "password", "autocomplete=off");
+  h += F("<button>");
+  h += tr("Déposer", "Upload", "Plaatsen");
+  h += F("</button></form>"
          "<script>document.getElementById('fc').onchange=e=>{const f=e.target.files[0];if(!f)return;"
          "const r=new FileReader();r.onload=()=>{document.getElementById('tc').value=r.result;};r.readAsText(f);};"
          "</script>");
@@ -738,8 +923,8 @@ void importerCle() {
     listeCles(e, true);
     return;
   }
-  noter("Clé %s déposée", nom.c_str());
-  listeCles("Clé enregistrée.", false);
+  noter(tr("Clé %s déposée", "Key %s uploaded", "Sleutel %s geplaatst"), nom.c_str());
+  listeCles(tr("Clé enregistrée.", "Key saved.", "Sleutel opgeslagen."), false);
 }
 
 void genererCle() {
@@ -750,15 +935,17 @@ void genererCle() {
     listeCles(e, true);
     return;
   }
-  noter("Clé %s générée", nom.c_str());
-  listeCles("Clé générée : copiez sa ligne publique sur le serveur.", false);
+  noter(tr("Clé %s générée", "Key %s generated", "Sleutel %s gegenereerd"), nom.c_str());
+  listeCles(tr("Clé générée : copiez sa ligne publique sur le serveur.", "Key generated: copy its public line to the server.",
+               "Sleutel gegenereerd: kopieer de publieke regel naar de server."),
+            false);
 }
 
 void supprimerCle() {
   if (!autorise()) return;
   const String nom = serveur->arg("nom");
-  if (cles::supprimer(nom.c_str())) noter("Clé %s supprimée", nom.c_str());
-  listeCles("Clé supprimée.", false);
+  if (cles::supprimer(nom.c_str())) noter(tr("Clé %s supprimée", "Key %s deleted", "Sleutel %s verwijderd"), nom.c_str());
+  listeCles(tr("Clé supprimée.", "Key deleted.", "Sleutel verwijderd."), false);
 }
 
 // ------------------------------------------------------------------ pages .vdt
@@ -781,11 +968,20 @@ String nomDepuisFichier(const String& f) {
 
 void listePages(const char* texte, bool erreur) {
   String h;
-  entete(h, "Pages Vidéotex", "/pages");
+  entete(h, tr("Pages Vidéotex", "Videotex pages", "Videotex-pagina's"), "/pages");
   message(h, texte, erreur);
-  h += F("<p class=note>Des fichiers .vdt dessinés avec un éditeur Vidéotex. Tapé au Sommaire, le nom d'une "
-         "page l'affiche (quand aucun service n'a ce code). La page <b>MIRE</b> remplace la mire d'accueil.</p>"
-         "<table><tr><th>Nom</th><th>Taille</th><th></th></tr>");
+  h += F("<p class=note>");
+  h += tr("Des fichiers .vdt dessinés avec un éditeur Vidéotex. Tapé au Sommaire, le nom d'une page l'affiche (quand "
+          "aucun service n'a ce code). La page <b>MIRE</b> remplace la mire d'accueil.",
+          ".vdt files drawn with a Videotex editor. Typed in the main menu, the name of a page shows it (when no "
+          "service has this code). The page <b>MIRE</b> replaces the welcome screen.",
+          ".vdt-bestanden getekend met een Videotex-editor. Getypt in het hoofdmenu toont de naam van een pagina die "
+          "pagina (als geen dienst die code heeft). De pagina <b>MIRE</b> vervangt het startscherm.");
+  h += F("</p><table><tr><th>");
+  h += tr("Nom", "Name", "Naam");
+  h += F("</th><th>");
+  h += tr("Taille", "Size", "Grootte");
+  h += F("</th><th></th></tr>");
   int n = 0;
   vdt::lister([&](const char* nom, size_t taille) {
     ++n;
@@ -795,24 +991,43 @@ void listePages(const char* texte, bool erreur) {
     h += "'>";
     h += nom;
     h += F("</a></td><td>");
-    snprintf(t, sizeof(t), "%u octets", unsigned(taille));
+    snprintf(t, sizeof(t), tr("%u octets", "%u bytes", "%u bytes"), unsigned(taille));
     h += t;
-    h += F("</td><td><form class=ligne method=post action=/pages/supprimer onsubmit=\"return confirm('Supprimer ");
+    h += F("</td><td><form class=ligne method=post action=/pages/supprimer onsubmit=\"return confirm('");
+    h += tr("Supprimer ", "Delete ", "Verwijderen: ");
     h += nom;
-    h += F(" ?')\"><input type=hidden name=nom value='");
+    h += tr(" ?", "?", "?");
+    h += F("')\"><input type=hidden name=nom value='");
     h += nom;
-    h += F("'><button class=danger title=Supprimer>X</button></form></td></tr>");
+    h += F("'><button class=danger title='");
+    h += tr("Supprimer", "Delete", "Verwijderen");
+    h += F("'>X</button></form></td></tr>");
   });
-  if (n == 0) h += F("<tr><td>Aucune page.</td></tr>");
+  if (n == 0) {
+    h += F("<tr><td>");
+    h += tr("Aucune page.", "No page.", "Geen pagina.");
+    h += F("</td></tr>");
+  }
   h += F("</table>");
   char t[96];
-  snprintf(t, sizeof(t), "<p class=note>Stockage : %u Ko utilisés sur %u.</p>", unsigned(fichiers::utilise() / 1024),
-           unsigned(fichiers::total() / 1024));
+  snprintf(t, sizeof(t),
+           tr("<p class=note>Stockage : %u Ko utilisés sur %u.</p>", "<p class=note>Storage: %u KB used of %u.</p>",
+              "<p class=note>Opslag: %u KB gebruikt van %u.</p>"),
+           unsigned(fichiers::utilise() / 1024), unsigned(fichiers::total() / 1024));
   h += t;
-  h += F("<h2>Déposer une page</h2><form method=post action=/pages/envoyer enctype=multipart/form-data>"
-         "<input type=file name=fichier accept='.vdt' required>"
-         "<p class=note>Le nom de la page vient du fichier (MIRE.vdt donne MIRE) : 8 lettres ou chiffres "
-         "au plus, 16 Ko au plus. Une page du même nom est remplacée.</p><button>Déposer</button></form>");
+  h += F("<h2>");
+  h += tr("Déposer une page", "Upload a page", "Een pagina plaatsen");
+  h += F("</h2><form method=post action=/pages/envoyer enctype=multipart/form-data>"
+         "<input type=file name=fichier accept='.vdt' required><p class=note>");
+  h += tr("Le nom de la page vient du fichier (MIRE.vdt donne MIRE) : 8 lettres ou chiffres au plus, 16 Ko au plus. "
+          "Une page du même nom est remplacée.",
+          "The page name comes from the file (MIRE.vdt gives MIRE): 8 letters or digits at most, 16 KB at most. A "
+          "page with the same name is replaced.",
+          "De paginanaam komt van het bestand (MIRE.vdt geeft MIRE): max. 8 letters of cijfers, max. 16 KB. Een "
+          "pagina met dezelfde naam wordt vervangen.");
+  h += F("</p><button>");
+  h += tr("Déposer", "Upload", "Plaatsen");
+  h += F("</button></form>");
   pied(h);
   envoyer(h);
 }
@@ -830,15 +1045,16 @@ void recevoirVdt() {
       erreurEnvoiVdt = nullptr;
       if (!serveur->authenticate(kIdentifiant, codeAcces)) return;
       nomEnvoiVdt = nomDepuisFichier(u.filename);
-      if (!fichiers::commencer(kEnvoiVdt)) erreurEnvoiVdt = "Stockage LittleFS absent";
+      if (!fichiers::commencer(kEnvoiVdt)) erreurEnvoiVdt = tr("Stockage LittleFS absent", "No LittleFS storage", "Geen LittleFS-opslag");
       else envoiVdtOk = true;
       break;
     case UPLOAD_FILE_WRITE:
       if (!envoiVdtOk) return;
       if (u.totalSize + u.currentSize > vdt::kTailleMax) {
-        erreurEnvoiVdt = "Page trop grosse (16 Ko au plus)";
+        erreurEnvoiVdt = tr("Page trop grosse (16 Ko au plus)", "Page too big (16 KB at most)", "Pagina te groot (max. 16 KB)");
       } else if (!fichiers::ajouter(u.buf, u.currentSize)) {
-        erreurEnvoiVdt = "Écriture impossible (place insuffisante ?)";
+        erreurEnvoiVdt = tr("Écriture impossible (place insuffisante ?)", "Cannot write (not enough space?)",
+                            "Schrijven mislukt (onvoldoende ruimte?)");
       } else {
         return;
       }
@@ -851,7 +1067,7 @@ void recevoirVdt() {
     case UPLOAD_FILE_ABORTED:
       if (envoiVdtOk) fichiers::terminer(false);
       envoiVdtOk = false;
-      erreurEnvoiVdt = "Envoi interrompu";
+      erreurEnvoiVdt = tr("Envoi interrompu", "Upload interrupted", "Verzending onderbroken");
       break;
   }
 }
@@ -859,30 +1075,34 @@ void recevoirVdt() {
 void enregistrerVdt() {
   if (!autorise()) return;
   if (!envoiVdtOk) {
-    listePages(erreurEnvoiVdt ? erreurEnvoiVdt : "Fichier non reçu", true);
+    listePages(erreurEnvoiVdt ? erreurEnvoiVdt : tr("Fichier non reçu", "File not received", "Bestand niet ontvangen"), true);
     return;
   }
   envoiVdtOk = false;
   if (!vdt::nomValide(nomEnvoiVdt.c_str())) {
     fichiers::supprimer(kEnvoiVdt);
-    listePages("Nom de fichier inutilisable : 1 à 8 lettres ou chiffres (pas un chiffre seul).", true);
+    listePages(tr("Nom de fichier inutilisable : 1 à 8 lettres ou chiffres (pas un chiffre seul).",
+                  "Unusable file name: 1 to 8 letters or digits (not a single digit).",
+                  "Onbruikbare bestandsnaam: 1 tot 8 letters of cijfers (geen enkel cijfer)."),
+               true);
     return;
   }
   if (!fichiers::renommer(kEnvoiVdt, vdt::chemin(nomEnvoiVdt.c_str()).c_str())) {
     fichiers::supprimer(kEnvoiVdt);
-    listePages("Enregistrement impossible", true);
+    listePages(tr("Enregistrement impossible", "Cannot save", "Opslaan mislukt"), true);
     return;
   }
-  noter("Page %s déposée", nomEnvoiVdt.c_str());
-  String t = String("Page ") + nomEnvoiVdt + " enregistrée.";
-  listePages(t.c_str(), false);
+  noter(tr("Page %s déposée", "Page %s uploaded", "Pagina %s geplaatst"), nomEnvoiVdt.c_str());
+  char t[64];
+  snprintf(t, sizeof(t), tr("Page %s enregistrée.", "Page %s saved.", "Pagina %s opgeslagen."), nomEnvoiVdt.c_str());
+  listePages(t, false);
 }
 
 void telechargerVdt() {
   if (!autorise()) return;
   const String nom = serveur->arg("nom");
   if (!vdt::existe(nom.c_str())) {
-    listePages("Cette page n'existe plus.", true);
+    listePages(tr("Cette page n'existe plus.", "This page no longer exists.", "Deze pagina bestaat niet meer."), true);
     return;
   }
   const String c = vdt::chemin(nom.c_str());
@@ -898,8 +1118,8 @@ void telechargerVdt() {
 void supprimerVdt() {
   if (!autorise()) return;
   const String nom = serveur->arg("nom");
-  if (vdt::supprimer(nom.c_str())) noter("Page %s supprimée", nom.c_str());
-  listePages("Page supprimée.", false);
+  if (vdt::supprimer(nom.c_str())) noter(tr("Page %s supprimée", "Page %s deleted", "Pagina %s verwijderd"), nom.c_str());
+  listePages(tr("Page supprimée.", "Page deleted.", "Pagina verwijderd."), false);
 }
 
 // ------------------------------------------------------------------ mise à jour
@@ -907,7 +1127,7 @@ void supprimerVdt() {
 void pageMaj() {
   if (!autorise()) return;
   String h;
-  entete(h, "Mise à jour du firmware", "/maj");
+  entete(h, tr("Mise à jour du firmware", "Firmware update", "Firmware-update"), "/maj");
   const esp_partition_t* courante = esp_ota_get_running_partition();
   const esp_partition_t* suivante = esp_ota_get_next_update_partition(nullptr);
   char t[64];
@@ -918,27 +1138,44 @@ void pageMaj() {
     ligneTable(h, "Partition", t);
   }
   if (suivante) {
-    snprintf(t, sizeof(t), "%u Ko au plus", unsigned(suivante->size / 1024));
-    ligneTable(h, "Place", t);
+    snprintf(t, sizeof(t), tr("%u Ko au plus", "%u KB at most", "max. %u KB"), unsigned(suivante->size / 1024));
+    ligneTable(h, tr("Place", "Space", "Ruimte"), t);
   }
-  h += F("</table><h2>Depuis ce navigateur</h2>"
-         "<p class=note>Dans l'IDE Arduino : Croquis &gt; Exporter les binaires compilés, puis prenez "
-         "<b>EspTel.ino.bin</b> dans le dossier build du croquis (pas le fichier .merged.bin).</p>"
-         "<form id=f><input type=file id=bin accept='.bin' required><button>Envoyer</button></form>"
-         "<div class=barre><div id=b></div></div><p id=etat class=note></p>"
-         "<h2>Depuis l'IDE Arduino</h2><p class=note>Tant que cette page P52 est affichée, l'ESP32 "
-         "apparaît dans Outils &gt; Port, rubrique réseau, sous le nom <b>esptel</b>. Téléversez comme "
-         "d'habitude ; le mot de passe demandé est le code affiché sur le Minitel.</p>"
-         "<script>"
+  h += F("</table><h2>");
+  h += tr("Depuis ce navigateur", "From this browser", "Vanuit deze browser");
+  h += F("</h2><p class=note>");
+  h += tr("Dans l'IDE Arduino : Croquis &gt; Exporter les binaires compilés, puis prenez <b>EspTel.ino.bin</b> dans "
+          "le dossier build du croquis (pas le fichier .merged.bin).",
+          "In the Arduino IDE: Sketch &gt; Export Compiled Binary, then take <b>EspTel.ino.bin</b> from the sketch's "
+          "build folder (not the .merged.bin file).",
+          "In de Arduino IDE: Schets &gt; Gecompileerd binair bestand exporteren, neem dan <b>EspTel.ino.bin</b> uit "
+          "de build-map van de schets (niet het .merged.bin-bestand).");
+  h += F("</p><form id=f><input type=file id=bin accept='.bin' required><button>");
+  h += tr("Envoyer", "Send", "Versturen");
+  h += F("</button></form><div class=barre><div id=b></div></div><p id=etat class=note></p><h2>");
+  h += tr("Depuis l'IDE Arduino", "From the Arduino IDE", "Vanuit de Arduino IDE");
+  h += F("</h2><p class=note>");
+  h += tr("Tant que cette page P52 est affichée, l'ESP32 apparaît dans Outils &gt; Port, rubrique réseau, sous le nom "
+          "<b>esptel</b>. Téléversez comme d'habitude ; le mot de passe demandé est le code affiché sur le Minitel.",
+          "As long as page P52 is shown, the ESP32 appears in Tools &gt; Port, network section, as <b>esptel</b>. "
+          "Upload as usual; the password asked for is the code shown on the Minitel.",
+          "Zolang pagina P52 getoond wordt, verschijnt de ESP32 in Hulpmiddelen &gt; Poort, netwerkgedeelte, als "
+          "<b>esptel</b>. Upload zoals gewoonlijk; het gevraagde wachtwoord is de code op de Minitel.");
+  // Les textes du script entre guillemets doubles : ils peuvent contenir une apostrophe.
+  h += F("</p><script>const envoi=\"");
+  h += tr("Envoi", "Sending", "Verzenden");
+  h += F("\",perdue=\"");
+  h += tr("Liaison perdue pendant l'envoi.", "Link lost during the upload.", "Verbinding verloren tijdens verzenden.");
+  h += F("\";"
          "const f=document.getElementById('f'),b=document.getElementById('b'),e=document.getElementById('etat');"
          "f.onsubmit=ev=>{ev.preventDefault();const x=document.getElementById('bin').files[0];if(!x)return;"
          "const d=new FormData();d.append('firmware',x,x.name);const r=new XMLHttpRequest();"
          "r.upload.onprogress=p=>{if(p.lengthComputable){const c=Math.round(100*p.loaded/p.total);"
-         "b.style.width=c+'%';e.textContent='Envoi : '+c+' %';}};"
+         "b.style.width=c+'%';e.textContent=envoi+' : '+c+' %';}};"
          "r.onload=()=>{e.textContent=r.responseText;if(r.status==200)"
          "setTimeout(()=>{location.href='/';},15000);};"
-         "r.onerror=()=>{e.textContent='Liaison perdue pendant l\\'envoi.';};"
-         "r.open('POST','/maj');r.send(d);e.textContent='Envoi...';};"
+         "r.onerror=()=>{e.textContent=perdue;};"
+         "r.open('POST','/maj');r.send(d);e.textContent=envoi+'...';};"
          "</script>");
   pied(h);
   envoyer(h);
@@ -952,9 +1189,9 @@ void recevoirMaj() {
     case UPLOAD_FILE_START:
       envoiMajAutorise = serveur->authenticate(kIdentifiant, codeAcces);
       if (!envoiMajAutorise) return;
-      source = "le navigateur";
+      source = tr("le navigateur", "the browser", "de browser");
       erreurMaj[0] = '\0';
-      noter("Mise à jour : %.24s", u.filename.c_str());
+      noter(tr("Mise à jour : %.24s", "Update: %.24s", "Update: %.24s"), u.filename.c_str());
       avancer(Maj::EnCours, 0);
       if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) echecMaj(Update.errorString());
       break;
@@ -977,7 +1214,7 @@ void recevoirMaj() {
     case UPLOAD_FILE_ABORTED:
       if (!envoiMajAutorise) return;
       Update.abort();
-      echecMaj("envoi interrompu");
+      echecMaj(tr("envoi interrompu", "upload interrupted", "verzending onderbroken"));
       break;
   }
 }
@@ -986,17 +1223,19 @@ void finMaj() {
   if (!autorise()) return;
   if (etatMaj == Maj::Reussie) {
     serveur->send(200, "text/plain; charset=utf-8",
-                  "Mise à jour reçue. L'ESP32 redémarre ; cette page reviendra à l'accueil.");
+                  tr("Mise à jour reçue. L'ESP32 redémarre ; cette page reviendra à l'accueil.",
+                     "Update received. The ESP32 restarts; this page will go back to the home page.",
+                     "Update ontvangen. De ESP32 herstart; deze pagina keert terug naar de startpagina."));
   } else {
-    String t = "Mise à jour refusée : ";
-    t += erreurMaj[0] ? erreurMaj : "fichier absent";
+    String t = tr("Mise à jour refusée : ", "Update refused: ", "Update geweigerd: ");
+    t += erreurMaj[0] ? erreurMaj : tr("fichier absent", "no file", "geen bestand");
     serveur->send(500, "text/plain; charset=utf-8", t);
   }
 }
 
 void introuvable() {
   if (!autorise()) return;
-  serveur->send(404, "text/plain; charset=utf-8", "Page inconnue");
+  serveur->send(404, "text/plain; charset=utf-8", tr("Page inconnue", "Unknown page", "Onbekende pagina"));
 }
 
 // ------------------------------------------------------------------ IDE Arduino
@@ -1006,9 +1245,9 @@ void demarrerOtaIde() {
   ArduinoOTA.setPassword(codeAcces);
   ArduinoOTA.setRebootOnSuccess(false);  // c'est tic() qui redémarre, après l'avoir dit sur le Minitel
   ArduinoOTA.onStart([] {
-    source = "l'IDE Arduino";
+    source = tr("l'IDE Arduino", "the Arduino IDE", "de Arduino IDE");
     erreurMaj[0] = '\0';
-    noter("Mise à jour depuis l'IDE");
+    noter("%s", tr("Mise à jour depuis l'IDE", "Update from the IDE", "Update vanuit de IDE"));
     avancer(Maj::EnCours, 0);
   });
   ArduinoOTA.onProgress([](unsigned int fait, unsigned int total) {
@@ -1016,9 +1255,12 @@ void demarrerOtaIde() {
   });
   ArduinoOTA.onEnd([] { reussiteMaj(); });
   ArduinoOTA.onError([](ota_error_t e) {
-    static const char* const kRaisons[] = {"mot de passe refusé", "début refusé", "liaison perdue",
-                                           "réception incomplète", "fin refusée"};
-    echecMaj(unsigned(e) < 5 ? kRaisons[e] : "erreur");
+    const char* const raisons[] = {tr("mot de passe refusé", "password refused", "wachtwoord geweigerd"),
+                                   tr("début refusé", "start refused", "start geweigerd"),
+                                   tr("liaison perdue", "link lost", "verbinding verloren"),
+                                   tr("réception incomplète", "incomplete reception", "onvolledige ontvangst"),
+                                   tr("fin refusée", "end refused", "einde geweigerd")};
+    echecMaj(unsigned(e) < 5 ? raisons[e] : tr("erreur", "error", "fout"));
   });
   ArduinoOTA.begin();  // démarre aussi mDNS sous le nom esptel
   MDNS.addService("http", "tcp", 80);
@@ -1062,7 +1304,7 @@ bool ouvrir(const mio::MinitelIO& io) {
   serveur->onNotFound(introuvable);
   serveur->begin();
   demarrerOtaIde();
-  noter("Ouvert sur %s", reseau::ip().c_str());
+  noter(tr("Ouvert sur %s", "Open on %s", "Open op %s"), reseau::ip().c_str());
   return true;
 }
 
@@ -1073,7 +1315,7 @@ void fermer() {
   delete serveur;
   serveur = nullptr;
   libererImport();
-  noter("Fermé");
+  noter("%s", tr("Fermé", "Closed", "Gesloten"));
 }
 
 void tic() {
@@ -1101,14 +1343,14 @@ bool ouvrir(const mio::MinitelIO& io) {
   minitel = &io;
   strlcpy(codeAcces, "482107", sizeof(codeAcces));
   simOuvert = true;
-  noter("Ouvert sur %s", reseau::ip().c_str());
+  noter(tr("Ouvert sur %s", "Open on %s", "Open op %s"), reseau::ip().c_str());
   return true;
 }
 
 void fermer() {
   if (!simOuvert) return;
   simOuvert = false;
-  noter("Fermé");
+  noter("%s", tr("Fermé", "Closed", "Gesloten"));
 }
 
 void tic() {}
@@ -1116,8 +1358,8 @@ void tic() {}
 // Pour le simulateur : rejoue ce que ferait un navigateur.
 void simNoter(const char* t) { noter("%s", t); }
 void simMaj(int p) {
-  source = "le navigateur";
-  if (p < 0) echecMaj("fichier refusé");
+  source = tr("le navigateur", "the browser", "de browser");
+  if (p < 0) echecMaj(tr("fichier refusé", "file refused", "bestand geweigerd"));
   else if (p >= 100) reussiteMaj();
   else avancer(Maj::EnCours, p);
 }

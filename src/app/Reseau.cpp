@@ -2,6 +2,8 @@
 
 #include "Reseau.h"
 
+#include "../Langue/Langue.h"
+
 #include <Preferences.h>
 #include <WiFi.h>
 #include <time.h>
@@ -149,11 +151,11 @@ void commencer(const char* s, const char* mdp) {
 
 const char* texteRaison(uint8_t r) {
   switch (r) {
-    case kRaisonPasDAp: return "réseau introuvable";
+    case kRaisonPasDAp: return tr("réseau introuvable", "network not found", "netwerk niet gevonden");
     case kRaison4WayTimeout:
     case kRaisonAuthFail:
-    case kRaisonHandshakeTimeout: return "mot de passe refusé ?";
-    default: return "pas de réponse";
+    case kRaisonHandshakeTimeout: return tr("mot de passe refusé ?", "password refused?", "wachtwoord geweigerd?");
+    default: return tr("pas de réponse", "no answer", "geen antwoord");
   }
 }
 
@@ -179,7 +181,7 @@ void ticRecherche() {
         essai.actif = false;
         liaisonPerdue = false;
         etatCourant = Etat::Echec;
-        raisonCourante = "essai interrompu";
+        raisonCourante = tr("essai interrompu", "attempt interrupted", "poging onderbroken");
       }
     }
     WiFi.scanNetworks(true, false);
@@ -276,7 +278,7 @@ void tic() {
 
   if (liaisonPerdue && etatCourant == Etat::Connexion && millis() - debutPerte > kDelaiPerteMs) {
     etatCourant = Etat::Echec;
-    raisonCourante = "liaison perdue";
+    raisonCourante = tr("liaison perdue", "link lost", "verbinding verloren");
   }
 }
 

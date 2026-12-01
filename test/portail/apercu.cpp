@@ -6,8 +6,9 @@
 //       test/portail/apercu.cpp "$MINITEL1B/Minitel1B_Hard.cpp" src/MinitelIO/MinitelIO.cpp
 //       src/app/Portail.cpp src/app/Annuaire.cpp src/app/Json.cpp src/app/Reglages.cpp src/app/Reseau.cpp
 //       src/app/Cles.cpp src/app/Fichiers.cpp src/app/Vdt.cpp src/Sessions/Session.cpp
-//       -DFICHIERS_EN_MEMOIRE -o /tmp/apercu
-//   /tmp/apercu /tmp/portail      (le dossier doit exister)
+//       src/Langue/Langue.cpp -DFICHIERS_EN_MEMOIRE -o /tmp/apercu
+//   /tmp/apercu /tmp/portail      (le dossier doit exister ; « /tmp/apercu /tmp/portail en » ou « nl »
+//                                  pour une autre langue)
 
 #include <Arduino.h>
 #include <WebServer.h>
@@ -21,6 +22,7 @@
 #include "../../src/app/Annuaire.h"
 #include "../../src/app/Cles.h"
 #include "../../src/app/Portail.h"
+#include "../../src/app/Reglages.h"
 #include "../../src/app/Reseau.h"
 
 uint32_t g_ms = 0;
@@ -48,6 +50,9 @@ void ecrire(const char* nom) {
 
 int main(int argc, char** argv) {
   dossier = argc > 1 ? argv[1] : ".";
+  // Deuxième argument facultatif : en ou nl, la langue des pages.
+  if (argc > 2) simNvs["reglages/langue"] = std::to_string(int(langue::depuisCode(argv[2], langue::Langue::Fr)));
+  reglages::charger();
   simNvs["wifi/n"] = "1";
   simNvs["wifi/s0"] = "MaBox";
   simNvs["wifi/p0"] = "motdepasse";
@@ -122,7 +127,14 @@ int main(int argc, char** argv) {
   ecrire("inconnu.html");
   printf("\nJournal :\n");
   for (int i = 0; i < portail::kLignesJournal; ++i) printf("  %s\n", portail::journal(i));
-  printf("NVS reglages : mire=%s fin=%s vitesse=%s cout=%s\n", simNvs["reglages/mire"].c_str(),
-         simNvs["reglages/fin"].c_str(), simNvs["reglages/vitesse"].c_str(), simNvs["reglages/cout"].c_str());
+  printf("NVS reglages : mire=%s fin=%s vitesse=%s cout=%s langue=%s\n", simNvs["reglages/mire"].c_str(),
+         simNvs["reglages/fin"].c_str(), simNvs["reglages/vitesse"].c_str(), simNvs["reglages/cout"].c_str(),
+         simNvs["reglages/langue"].c_str());
+  // Changement de langue depuis les réglages : la réponse est déjà dans la nouvelle langue.
+  const std::string avant = langue::code(langue::courante());
+  s.requete(HTTP_POST, "/reglages", {{"langue", avant == "nl" ? "fr" : "nl"}, {"mire", "8"}, {"fin", "15"}, {"vitesse", "0"}});
+  ecrire("reglages-langue.html");
+  printf("Langue : %s -> %s, P52 à redessiner : %d\n", avant.c_str(), langue::code(langue::courante()),
+         portail::langueAChange());
   return 0;
 }

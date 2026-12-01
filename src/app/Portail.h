@@ -40,10 +40,13 @@ const char* journal(int i);  // 0 à kLignesJournal - 1, "" si vide
 enum class Maj : uint8_t { Aucune, EnCours, Reussie, Echouee };
 Maj maj();
 int majPourcent();
-const char* majSource();  // "le navigateur" ou "l'IDE Arduino"
+const char* majSource();  // "le navigateur" ou "l'IDE Arduino" (dans la langue du moment)
 const char* majErreur();
 // Une mise à jour bloque la boucle jusqu'à sa fin : fn est appelée à chaque
 // étape pour que P52 redessine sa barre de progression.
 void surProgression(void (*fn)());
+// true une fois après un changement de langue depuis les réglages du portail :
+// P52 se redessine dans la nouvelle langue.
+bool langueAChange();
 
 }  // namespace portail

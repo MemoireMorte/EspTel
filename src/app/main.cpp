@@ -1,6 +1,6 @@
 // EspTel : le firmware.
 //
-// Mire (P00), Sommaire (P10), Annuaire (P20 à P23), Connexion directe (P30),
+// Choix de la langue au premier démarrage (P01), mire (P00), Sommaire (P10), Annuaire (P20 à P23), Connexion directe (P30),
 // Réseau WiFi (P40 à P43), Paramètres (P50, P54), portail web et mise à jour
 // (P52), Informations (P60), et l'appel d'un service en Telnet, WebSocket ou
 // SSH (P70 à P73, P90 ; la session est P80).
@@ -28,6 +28,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 mio::MinitelIO minitel(MINITEL_UART, MINITEL_RX_PIN, MINITEL_TX_PIN);
 pages::Moteur moteur(minitel);
 
+PageLangue pageLangue;
 PageMire pageMire;
 PageSommaire pageSommaire;
 PageInfos pageInfos;
@@ -65,13 +66,13 @@ int colonnes(const char* s) {
 void etatRepos(char* dest, size_t taille) {
   switch (reseau::etat()) {
     case reseau::Etat::NonConfigure:
-      snprintf(dest, taille, "WiFi non configuré");
+      snprintf(dest, taille, "%s", tr("WiFi non configuré", "WiFi not set up", "WiFi niet ingesteld"));
       return;
     case reseau::Etat::Connexion:
-      snprintf(dest, taille, "WiFi : connexion...");
+      snprintf(dest, taille, "%s", tr("WiFi : connexion...", "WiFi: connecting...", "WiFi: verbinden..."));
       return;
     case reseau::Etat::Echec:
-      snprintf(dest, taille, "WiFi : échec");
+      snprintf(dest, taille, "%s", tr("WiFi : échec", "WiFi: failed", "WiFi: mislukt"));
       return;
     case reseau::Etat::Connecte:
       break;
@@ -87,7 +88,7 @@ void etatRepos(char* dest, size_t taille) {
     rssi = reseau::rssi();
   }
   // « Connecté » plutôt que le nom du réseau : la longueur de la ligne est fixe.
-  snprintf(dest, taille, "WiFi Connecté  %ddBm", rssi);
+  snprintf(dest, taille, "%s  %ddBm", tr("WiFi Connecté", "WiFi Connected", "WiFi Verbonden"), rssi);
   if (aHeure) {
     // L'heure finit en colonne 36 : le Minitel garde les dernières colonnes pour
     // sa lettre d'état (F) et une marge (vu sur le Minitel).
@@ -135,7 +136,9 @@ void setup() {
   fichiers::monter();
   appel::initialiser(minitel);
   reseau::demarrer();
-  moteur.demarrer(pageMire, pageSommaire, etatRepos);
+  // Premier démarrage : la langue d'abord (P01), qui mène ensuite à la mire.
+  pages::Page& premiere = reglages::langueChoisie() ? static_cast<pages::Page&>(pageMire) : pageLangue;
+  moteur.demarrer(premiere, pageSommaire, etatRepos);
 }
 
 void loop() {

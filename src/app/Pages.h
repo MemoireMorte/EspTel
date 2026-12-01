@@ -25,6 +25,22 @@ class PageMire : public pages::Page {
   bool _fichier = false;  // mire en fichier (/vdt/MIRE.vdt)
 };
 
+// P01 : choix de la langue, au premier démarrage seulement (aucune langue
+// mémorisée). N° + ENVOI mémorise la langue et ouvre la mire.
+class PageLangue : public pages::Page {
+ public:
+  PageLangue() : Page("P01") {}
+  void entrer(pages::Moteur& m) override;
+  void dessiner(pages::Moteur& m) override;
+  bool touche(pages::Moteur& m, const mio::Evenement& evt) override;
+  void replacerCurseur(pages::Moteur& m) override;
+  bool sommaireAutorise() const override { return false; }
+  const char* aide() const override;
+
+ private:
+  pages::Champ _champ;
+};
+
 // P11 : page locale en fichier .vdt (Vdt.h), ouverte depuis le Sommaire par son
 // nom. RETOUR ou SOMMAIRE la quittent.
 class PageVdt : public pages::Page {
@@ -380,6 +396,7 @@ class PageReinitialisation : public pages::Page {
   int _choix = -1;  // effacement en attente de confirmation
 };
 
+extern PageLangue pageLangue;
 extern PageMire pageMire;
 extern PageSommaire pageSommaire;
 extern PageInfos pageInfos;

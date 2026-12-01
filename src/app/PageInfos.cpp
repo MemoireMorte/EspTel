@@ -15,36 +15,39 @@ constexpr int kRangeeVariables = 11;  // mémoire, minimum, en marche, WiFi, adr
 
 void PageInfos::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
-  charte::bandeau(m, "INFORMATIONS");
+  charte::bandeau(m, tr("INFORMATIONS", "INFORMATION", "INFORMATIE"));
 
   char t[48];
   charte::ligneInfo(m, 6, "Firmware", FIRMWARE_NOM " " FIRMWARE_VERSION);
   // __DATE__ vaut "Oct 17 2026" : on garde l'ordre du compilateur, plus court.
   snprintf(t, sizeof(t), "%s %.5s", __DATE__, __TIME__);
-  charte::ligneInfo(m, 7, "Compilé", t);
+  charte::ligneInfo(m, 7, tr("Compilé", "Built", "Gebouwd"), t);
   const mio::MinitelIO& io = mo.io();
-  snprintf(t, sizeof(t), "%s, %d bauds", io.identite().valide ? io.identite().modele() : "inconnu", io.vitesse());
+  snprintf(t, sizeof(t), tr("%s, %d bauds", "%s, %d baud", "%s, %d baud"),
+           io.identite().valide ? io.identite().modele() : tr("inconnu", "unknown", "onbekend"), io.vitesse());
   charte::ligneInfo(m, 8, "Minitel", t);
-  snprintf(t, sizeof(t), "rév. %d, %lu MHz", ESP.getChipRevision(), (unsigned long)ESP.getCpuFreqMHz());
+  snprintf(t, sizeof(t), tr("rév. %d, %lu MHz", "rev. %d, %lu MHz", "rev. %d, %lu MHz"), ESP.getChipRevision(),
+           (unsigned long)ESP.getCpuFreqMHz());
   charte::ligneInfo(m, 9, "ESP32", t);
 
   for (auto& ligne : _affiche) ligne[0] = '\0';
   dessinerVariables(mo, true);
   charte::ligneInfo(m, 16, "MAC", WiFi.macAddress().c_str());
 
-  charte::ligneInfo(m, 17, "Merci à", "iodeo (carte, Minitel1B)");
+  charte::ligneInfo(m, 17, tr("Merci à", "Thanks to", "Dank aan"),
+                    tr("iodeo (carte, Minitel1B)", "iodeo (board, Minitel1B)", "iodeo (kaart, Minitel1B)"));
   charte::texte(m, 14, 18, "Eric Sérandour (Minitel1B)");
   charte::texte(m, 14, 19, "Ewan Parker (LibSSH-ESP32)");
   charte::texte(m, 14, 20, "Markus Sattler (WebSockets)");
 
-  charte::ligneInfo(m, 21, "Auteur", "MemoireMorte (Ben A.)");
+  charte::ligneInfo(m, 21, tr("Auteur", "Author", "Auteur"), "MemoireMorte (Ben A.)");
   charte::filet(m, 22);
   m.newXY(2, charte::kRangeeRappel);
   charte::touche(m, "RETOUR");
   m.print(" ");
   charte::touche(m, "SOMMAIRE");
   m.attributs(charte::kLibelle);
-  m.print("  Aide ");
+  m.print(tr("  Aide ", "  Help ", "  Hulp "));
   charte::touche(m, "GUIDE");
 }
 
@@ -55,19 +58,26 @@ void PageInfos::tic(pages::Moteur& mo) {
 
 void PageInfos::dessinerVariables(pages::Moteur& mo, bool forcer) {
   _prochaineMaj = millis() + kPeriodeMajMs;
-  static const char* const kLibelles[5] = {"Mémoire", "Minimum", "En marche", "WiFi", "Adresse"};
+  const char* const libelles[5] = {tr("Mémoire", "Memory", "Geheugen"), tr("Minimum", "Minimum", "Minimum"),
+                                   tr("En marche", "Uptime", "Actief"), "WiFi", tr("Adresse", "Address", "Adres")};
   char valeurs[5][40];
 
-  snprintf(valeurs[0], 40, "%u Ko libres, bloc %u Ko", ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
-  snprintf(valeurs[1], 40, "%u Ko depuis le démarrage", ESP.getMinFreeHeap() / 1024);
+  snprintf(valeurs[0], 40, tr("%u Ko libres, bloc %u Ko", "%u KB free, block %u KB", "%u KB vrij, blok %u KB"),
+           ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
+  snprintf(valeurs[1], 40, tr("%u Ko depuis le démarrage", "%u KB since start-up", "%u KB sinds de start"),
+           ESP.getMinFreeHeap() / 1024);
   const unsigned long minutes = millis() / 60000UL;
   snprintf(valeurs[2], 40, "%lu h %02lu min", minutes / 60, minutes % 60);
   char nom[20];
   nomAffiche(reseau::ssid(), nom, sizeof(nom), 14);
   switch (reseau::etat()) {
-    case reseau::Etat::NonConfigure: snprintf(valeurs[3], 40, "non configuré"); break;
-    case reseau::Etat::Connexion: snprintf(valeurs[3], 40, "%s, connexion", nom); break;
-    case reseau::Etat::Echec: snprintf(valeurs[3], 40, "%s, échec", nom); break;
+    case reseau::Etat::NonConfigure:
+      snprintf(valeurs[3], 40, "%s", tr("non configuré", "not set up", "niet ingesteld"));
+      break;
+    case reseau::Etat::Connexion:
+      snprintf(valeurs[3], 40, tr("%s, connexion", "%s, connecting", "%s, verbinden"), nom);
+      break;
+    case reseau::Etat::Echec: snprintf(valeurs[3], 40, tr("%s, échec", "%s, failed", "%s, mislukt"), nom); break;
     case reseau::Etat::Connecte: snprintf(valeurs[3], 40, "%s, %d dBm", nom, reseau::rssi()); break;
   }
   const String ip = reseau::ip();
@@ -77,7 +87,7 @@ void PageInfos::dessinerVariables(pages::Moteur& mo, bool forcer) {
   for (int i = 0; i < 5; ++i) {
     if (!forcer && strcmp(valeurs[i], _affiche[i]) == 0) continue;
     strlcpy(_affiche[i], valeurs[i], sizeof(_affiche[i]));
-    if (forcer) charte::ligneInfo(mo.ecran(), kRangeeVariables + i, kLibelles[i], valeurs[i]);
+    if (forcer) charte::ligneInfo(mo.ecran(), kRangeeVariables + i, libelles[i], valeurs[i]);
     else {
       charte::texte(mo.ecran(), 14, kRangeeVariables + i, valeurs[i]);
       mo.ecran().cancel();
@@ -86,13 +96,30 @@ void PageInfos::dessinerVariables(pages::Moteur& mo, bool forcer) {
 }
 
 const char* PageInfos::aide() const {
-  return "Version du firmware, modèle du\n"
-         "Minitel, mémoire de l'ESP32 et\n"
-         "état du réseau.\n"
-         "\n"
-         "La mémoire, la durée de marche et\n"
-         "le réseau se mettent à jour\n"
-         "toutes les 5 secondes.\n"
-         "\n"
-         "RETOUR ramène au Sommaire.";
+  return tr("Version du firmware, modèle du\n"
+            "Minitel, mémoire de l'ESP32 et\n"
+            "état du réseau.\n"
+            "\n"
+            "La mémoire, la durée de marche et\n"
+            "le réseau se mettent à jour\n"
+            "toutes les 5 secondes.\n"
+            "\n"
+            "RETOUR ramène au Sommaire.",
+            "Firmware version, Minitel model,\n"
+            "ESP32 memory and network status.\n"
+            "\n"
+            "Memory, uptime and network are\n"
+            "updated every 5 seconds.\n"
+            "\n"
+            "RETOUR goes back to the main\n"
+            "menu.",
+            "Firmwareversie, Minitel-model,\n"
+            "ESP32-geheugen en netwerkstatus.\n"
+            "\n"
+            "Geheugen, looptijd en netwerk\n"
+            "worden elke 5 seconden\n"
+            "bijgewerkt.\n"
+            "\n"
+            "RETOUR gaat terug naar het\n"
+            "hoofdmenu.");
 }

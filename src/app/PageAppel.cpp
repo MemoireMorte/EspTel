@@ -15,6 +15,10 @@ constexpr int kLargeurBarre = 20;
 constexpr uint32_t kDureeBarreMs = 10000;  // délai de connexion des sessions
 constexpr uint32_t kEcartBipsMs = 250;  // bruit de connexion : deux bips
 
+// Lettres de commande selon la langue : O(ublier)/F(orget)/V(ergeten), A(jouter)/A(dd)/T(oevoegen).
+char lettreOublier() { return trLettre('O', 'F', 'V'); }
+char lettreAjouter() { return trLettre('A', 'A', 'T'); }
+
 // Octets des `colonnes` premiers caractères d'un texte UTF-8.
 size_t octets(const char* t, int colonnes) {
   size_t i = 0;
@@ -66,38 +70,43 @@ void PageDirecte::dessinerAffichage(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
   m.newXY(2, kRangeeAffichage);
   m.attributs(charte::kLibelle);
-  m.print("Affichage : ");
-  m.print("                 ");  // efface le nom précédent (17 colonnes au plus)
+  m.print(tr("Affichage : ", "Display: ", "Weergave: "));
+  charte::effacer(m, 14, kRangeeAffichage);  // le nom précédent peut être plus long
   charte::texte(m, 14, kRangeeAffichage, annuaire::nomAffichage(_affichage));
   m.newXY(32, kRangeeAffichage);
   charte::touche(m, "SUITE");
   if (!mo.io().avance()) {
-    charte::texte(m, 2, kRangeeAffichage + 1, "80 col. : Minitel non reconnu.", charte::kLibelle);
+    charte::texte(m, 2, kRangeeAffichage + 1,
+                  tr("80 col. : Minitel non reconnu.", "80 col.: Minitel not recognised.", "80 kol.: Minitel niet herkend."),
+                  charte::kLibelle);
   }
   _champ.placerCurseur(m);
 }
 
 void PageDirecte::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
-  charte::bandeau(m, "CONNEXION DIRECTE", nullptr);
-  charte::texte(m, 2, 6, "Tapez l'adresse du service :");
+  charte::bandeau(m, tr("CONNEXION DIRECTE", "DIRECT CONNECTION", "DIRECTE VERBINDING"), nullptr);
+  charte::texte(m, 2, 6, tr("Tapez l'adresse du service :", "Type the address of the service:",
+                            "Typ het adres van de dienst:"));
   _champ.dessiner(m);
-  charte::texte(m, 2, 11, "Exemples :", charte::kLibelle);
-  charte::texte(m, 3, 12, "telnet://bbs.exemple.fr:23");
-  charte::texte(m, 3, 13, "ws://serveur.fr:8080/ws");
-  charte::texte(m, 3, 14, "wss://serveur.fr/minitel");
-  charte::texte(m, 3, 15, "ssh://moi@nas.local");
-  charte::texte(m, 2, 17, "Sans préfixe : telnet, port 23.", charte::kLibelle);
+  charte::texte(m, 2, 11, tr("Exemples :", "Examples:", "Voorbeelden:"), charte::kLibelle);
+  charte::texte(m, 3, 12, tr("telnet://bbs.exemple.fr:23", "telnet://bbs.example.com:23", "telnet://bbs.voorbeeld.nl:23"));
+  charte::texte(m, 3, 13, tr("ws://serveur.fr:8080/ws", "ws://server.com:8080/ws", "ws://server.nl:8080/ws"));
+  charte::texte(m, 3, 14, tr("wss://serveur.fr/minitel", "wss://server.com/minitel", "wss://server.nl/minitel"));
+  charte::texte(m, 3, 15, tr("ssh://moi@nas.local", "ssh://me@nas.local", "ssh://ik@nas.local"));
+  charte::texte(m, 2, 17, tr("Sans préfixe : telnet, port 23.", "No prefix: telnet, port 23.",
+                             "Zonder voorvoegsel: telnet, poort 23."), charte::kLibelle);
   dessinerAffichage(mo);
 
   charte::filet(m, 21);
   m.newXY(2, charte::kRangeeInvite);
   m.attributs(charte::kValeur);
-  m.print("Appel            → ");
+  m.print(tr("Appel            → ", "Call             → ", "Bellen           → "));
   charte::touche(m, "CONNEXION/FIN");
   m.newXY(2, 23);
   m.attributs(charte::kLibelle);
-  m.print("Après l'appel, A l'ajoute à l'annuaire.");
+  m.print(tr("Après l'appel, A l'ajoute à l'annuaire.", "After the call, A: add to directory.",
+             "Na de oproep: T voegt toe aan gids."));
   charte::rappel(m);
 }
 
@@ -106,7 +115,7 @@ void PageDirecte::replacerCurseur(pages::Moteur& mo) { _champ.placerCurseur(mo.e
 bool PageDirecte::touche(pages::Moteur& mo, const mio::Evenement& evt) {
   if (evt.est(mio::Touche::ConnexionFin) || evt.est(mio::Touche::Envoi)) {
     if (_champ.vide()) {
-      mo.message("Tapez une adresse");
+      mo.message(tr("Tapez une adresse", "Type an address", "Typ een adres"));
       return true;
     }
     annuaire::Fiche f;
@@ -140,22 +149,51 @@ bool PageDirecte::touche(pages::Moteur& mo, const mio::Evenement& evt) {
 }
 
 const char* PageDirecte::aide() const {
-  return "Appel d'un service par son\n"
-         "adresse, sans passer par\n"
-         "l'annuaire.\n"
-         "\n"
-         "telnet://hote:port\n"
-         "ws://hote:port/chemin\n"
-         "wss://hote:port/chemin\n"
-         "ssh://utilisateur@hote:port\n"
-         "Sans préfixe : telnet, port 23.\n"
-         "\n"
-         "L'affichage suit le préfixe ;\n"
-         "SUITE le change : Vidéotex,\n"
-         "Texte 40 ou Texte 80 colonnes.\n"
-         "\n"
-         "Après la session, A ajoute le\n"
-         "service à l'annuaire.";
+  return tr("Appel d'un service par son\n"
+            "adresse, sans l'annuaire.\n"
+            "\n"
+            "telnet://hote:port\n"
+            "ws://hote:port/chemin\n"
+            "wss://hote:port/chemin\n"
+            "ssh://utilisateur@hote:port\n"
+            "Sans préfixe : telnet, port 23.\n"
+            "\n"
+            "L'affichage suit le préfixe ;\n"
+            "SUITE le change : Vidéotex,\n"
+            "Texte 40 ou Texte 80 colonnes.\n"
+            "\n"
+            "Après la session, A ajoute le\n"
+            "service à l'annuaire.",
+            "Calls a service by its address,\n"
+            "without the directory.\n"
+            "\n"
+            "telnet://host:port\n"
+            "ws://host:port/path\n"
+            "wss://host:port/path\n"
+            "ssh://user@host:port\n"
+            "No prefix: telnet, port 23.\n"
+            "\n"
+            "The display follows the prefix;\n"
+            "SUITE changes it: Videotex,\n"
+            "Text 40 or Text 80 columns.\n"
+            "\n"
+            "After the session, A adds the\n"
+            "service to the directory.",
+            "Belt een dienst via zijn adres,\n"
+            "zonder de gids.\n"
+            "\n"
+            "telnet://host:poort\n"
+            "ws://host:poort/pad\n"
+            "wss://host:poort/pad\n"
+            "ssh://gebruiker@host:poort\n"
+            "Zonder voorvoegsel: telnet, 23.\n"
+            "\n"
+            "De weergave volgt het voorvoegsel;\n"
+            "SUITE wijzigt hem: Videotex,\n"
+            "Tekst 40 of Tekst 80 kolommen.\n"
+            "\n"
+            "Na de sessie voegt T de dienst\n"
+            "toe aan de gids.");
 }
 
 // ------------------------------------------------------------------ P70
@@ -180,7 +218,7 @@ void PageAppel::dessiner(pages::Moteur& mo) {
   m.newXY(14, charte::kRangeeRappel);
   charte::touche(m, "CONNEXION/FIN");
   m.attributs(charte::kLibelle);
-  m.print(" : abandon");
+  m.print(tr(" : abandon", ": cancel", ": afbreken"));
   _etape = -1;
   _barre = 0;
   dessinerEtape(mo);
@@ -204,10 +242,15 @@ void PageAppel::dessinerEtape(pages::Moteur& mo) {
     _etape = etape;
     charte::effacer(m, 1, kRangeeEtape);
     char texte[48];
-    if (etape == 0) strlcpy(texte, "Recherche du service ...", sizeof(texte));
-    else if (etape == 1) snprintf(texte, sizeof(texte), "Appel de %.24s", appel::fiche().hote);
-    else if (etape == 3) strlcpy(texte, "Identification ...", sizeof(texte));
-    else strlcpy(texte, "Abandon ...", sizeof(texte));
+    if (etape == 0) {
+      strlcpy(texte, tr("Recherche du service ...", "Looking for the service ...", "Dienst zoeken ..."), sizeof(texte));
+    } else if (etape == 1) {
+      snprintf(texte, sizeof(texte), tr("Appel de %.24s", "Calling %.24s", "Bellen naar %.24s"), appel::fiche().hote);
+    } else if (etape == 3) {
+      strlcpy(texte, tr("Identification ...", "Logging in ...", "Aanmelden ..."), sizeof(texte));
+    } else {
+      strlcpy(texte, tr("Abandon ...", "Cancelling ...", "Afbreken ..."), sizeof(texte));
+    }
     charte::texte(m, kColBarre - 3, kRangeeEtape, texte);
   }
   const int barre = static_cast<int>(min<uint32_t>(t, kDureeBarreMs) * kLargeurBarre / kDureeBarreMs);
@@ -276,8 +319,8 @@ const char* PageAppel::aide() const { return nullptr; }
 
 void PageEchec::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
-  charte::grand(m, 5, 8, "SERVICE MOMENTANEMENT");
-  charte::grand(m, 5, 10, "INDISPONIBLE");
+  charte::grand(m, 5, 8, tr("SERVICE MOMENTANEMENT", "SERVICE TEMPORARILY", "DIENST TIJDELIJK"));
+  charte::grand(m, 5, 10, tr("INDISPONIBLE", "UNAVAILABLE", "NIET BESCHIKBAAR"));
   char nom[32];
   nomAffiche(appel::fiche().nom, nom, sizeof(nom), 30);
   charte::texte(m, 5, 13, nom);
@@ -286,26 +329,27 @@ void PageEchec::dessiner(pages::Moteur& mo) {
     m.newXY(5, 17);
     if (_oubliee) {
       m.attributs(charte::kValeur);
-      m.print("Ancienne clé oubliée.");
+      m.print(tr("Ancienne clé oubliée.", "Old key forgotten.", "Oude sleutel vergeten."));
     } else {
-      charte::touche(m, "O");
+      const char oublier[2] = {lettreOublier(), '\0'};
+      charte::touche(m, oublier);
       m.attributs(charte::kValeur);
-      m.print(" : oublier l'ancienne clé");
+      m.print(tr(" : oublier l'ancienne clé", ": forget the old key", ": oude sleutel vergeten"));
     }
   }
 
   m.newXY(5, 19);
   charte::touche(m, "REPETITION");
   m.attributs(charte::kValeur);
-  m.print(" : nouvel essai");
+  m.print(tr(" : nouvel essai", ": try again", ": opnieuw"));
   m.newXY(5, 20);
   charte::touche(m, "RETOUR");
   m.attributs(charte::kValeur);
-  m.print(" : page précédente");
+  m.print(tr(" : page précédente", ": previous page", ": vorige pagina"));
   m.newXY(5, 21);
   charte::touche(m, "SOMMAIRE");
   m.attributs(charte::kValeur);
-  m.print(" : menu");
+  m.print(tr(" : menu", ": menu", ": menu"));
 }
 
 bool PageEchec::touche(pages::Moteur& mo, const mio::Evenement& evt) {
@@ -316,7 +360,7 @@ bool PageEchec::touche(pages::Moteur& mo, const mio::Evenement& evt) {
   // Clé SSH changée : l'oublier est un geste volontaire ; au rappel, P72 montrera
   // la nouvelle empreinte à vérifier.
   if (appel::cleChangee() && !_oubliee && evt.type == mio::Type::Caractere &&
-      (evt.unicode == 'O' || evt.unicode == 'o')) {
+      evt.unicode < 0x80 && toupper(evt.unicode) == lettreOublier()) {
     const annuaire::Fiche& f = appel::fiche();
     hotes::oublier(f.hote, f.port ? f.port : 22);
     _oubliee = true;
@@ -327,18 +371,43 @@ bool PageEchec::touche(pages::Moteur& mo, const mio::Evenement& evt) {
 }
 
 const char* PageEchec::aide() const {
-  return "Le service n'a pas répondu.\n"
-         "La cause technique est écrite\n"
-         "sous le nom du service.\n"
-         "\n"
-         "RÉPÉTITION (ou CONNEXION/FIN)\n"
-         "refait l'appel.\n"
-         "\n"
-         "Clé SSH changée : si le serveur\n"
-         "a été réinstallé, O oublie\n"
-         "l'ancienne clé. Sinon, méfiance.\n"
-         "RETOUR revient à la page d'où\n"
-         "l'appel est parti.";
+  return tr("Le service n'a pas répondu.\n"
+            "La cause technique est écrite\n"
+            "sous le nom du service.\n"
+            "\n"
+            "RÉPÉTITION (ou CONNEXION/FIN)\n"
+            "refait l'appel.\n"
+            "\n"
+            "Clé SSH changée : si le serveur\n"
+            "a été réinstallé, O oublie\n"
+            "l'ancienne clé. Sinon, méfiance.\n"
+            "RETOUR revient à la page d'où\n"
+            "l'appel est parti.",
+            "The service did not answer.\n"
+            "The technical cause is written\n"
+            "under the service name.\n"
+            "\n"
+            "RÉPÉTITION (or CONNEXION/FIN)\n"
+            "calls again.\n"
+            "\n"
+            "SSH key changed: if the server\n"
+            "was reinstalled, F forgets the\n"
+            "old key. Otherwise, be wary.\n"
+            "RETOUR goes back to the page\n"
+            "the call came from.",
+            "De dienst heeft niet geantwoord.\n"
+            "De technische oorzaak staat\n"
+            "onder de naam van de dienst.\n"
+            "\n"
+            "RÉPÉTITION (of CONNEXION/FIN)\n"
+            "belt opnieuw.\n"
+            "\n"
+            "SSH-sleutel gewijzigd: als de\n"
+            "server opnieuw is geïnstalleerd,\n"
+            "vergeet V de oude sleutel.\n"
+            "Anders: wees op uw hoede.\n"
+            "RETOUR gaat terug naar de pagina\n"
+            "waar de oproep vandaan kwam.");
 }
 
 // ------------------------------------------------------------------ P90
@@ -348,42 +417,47 @@ void PageFin::entrer(pages::Moteur&) { _debut = millis(); }
 void PageFin::dessiner(pages::Moteur& mo) {
   Minitel& m = mo.ecran();
   _debut = millis();
-  charte::grand(m, 9, 8, "FIN DE CONNEXION");
+  const char* titre = tr("FIN DE CONNEXION", "END OF CONNECTION", "EINDE VERBINDING");
+  charte::grand(m, 9, 8, titre);
 
   char nom[32];
   nomAffiche(appel::fiche().nom, nom, sizeof(nom), 22);
   char t[32];
   const uint32_t s = appel::dureeS();
-  charte::texte(m, 5, 12, "Service", charte::kLibelle);
+  charte::texte(m, 5, 12, tr("Service", "Service", "Dienst"), charte::kLibelle);
   charte::texte(m, 16, 12, nom);
   snprintf(t, sizeof(t), "%02lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60),
            (unsigned long)(s % 60));
-  charte::texte(m, 5, 13, "Durée", charte::kLibelle);
+  charte::texte(m, 5, 13, tr("Durée", "Duration", "Duur"), charte::kLibelle);
   charte::texte(m, 16, 13, t);
   const bool cout = reglages::lire().cout;
   if (cout) {
     // 1,29 F la minute, à la seconde près, arrondi au centime.
     const uint32_t centimes = (s * 129 + 30) / 60;
     snprintf(t, sizeof(t), "%lu,%02lu F *", (unsigned long)(centimes / 100), (unsigned long)(centimes % 100));
-    charte::texte(m, 5, 14, "Coût", charte::kLibelle);
+    charte::texte(m, 5, 14, tr("Coût", "Cost", "Kosten"), charte::kLibelle);
     charte::texte(m, 16, 14, t);
   }
   if (strcmp(appel::raison(), "CONNEXION/FIN") != 0) {
-    charte::texte(m, 5, 15, "Fin", charte::kLibelle);
+    charte::texte(m, 5, 15, tr("Fin", "End", "Einde"), charte::kLibelle);
     deuxRangees(m, 16, 15, appel::raison(), 24, charte::kValeur);
   }
 
-  charte::texte(m, 5, 18, "Merci de votre visite");
-  if (cout) charte::texte(m, 3, 20, "* au tarif 3615 de 1990, 1,29 F/min", charte::kLibelle);
+  charte::texte(m, 5, 18, tr("Merci de votre visite", "Thank you for your visit", "Bedankt voor uw bezoek"));
+  if (cout) {
+    charte::texte(m, 3, 20, tr("* au tarif 3615 de 1990, 1,29 F/min", "* at the 1990 3615 rate, 1.29 F/min",
+                               "* tegen het 3615-tarief van 1990"), charte::kLibelle);
+  }
   if (appel::indice() < 0) {
     m.newXY(3, 22);
     m.attributs(charte::kValeur);
-    m.print("Ajouter à l'annuaire  → ");
-    charte::touche(m, "A");
+    m.print(tr("Ajouter à l'annuaire  → ", "Add to the directory  → ", "Toevoegen aan gids    → "));
+    const char ajouter[2] = {lettreAjouter(), '\0'};
+    charte::touche(m, ajouter);
   }
   m.newXY(3, 23);
   m.attributs(charte::kValeur);
-  m.print("Continuer             → ");
+  m.print(tr("Continuer             → ", "Continue              → ", "Doorgaan              → "));
   charte::touche(m, "ENVOI");
 }
 
@@ -392,7 +466,8 @@ bool PageFin::touche(pages::Moteur& mo, const mio::Evenement& evt) {
     mo.retour();
     return true;
   }
-  if (appel::indice() < 0 && evt.type == mio::Type::Caractere && (evt.unicode == 'A' || evt.unicode == 'a')) {
+  if (appel::indice() < 0 && evt.type == mio::Type::Caractere && evt.unicode < 0x80 &&
+      toupper(evt.unicode) == lettreAjouter()) {
     pageEdition.nouvelle(&appel::fiche());
     mo.remplacer(pageEdition);
     return true;
@@ -406,17 +481,44 @@ void PageFin::tic(pages::Moteur& mo) {
 }
 
 const char* PageFin::aide() const {
-  return "La session est terminée.\n"
-         "\n"
-         "ENVOI, ou quelques secondes\n"
-         "d'attente, ramène à la page d'où\n"
-         "l'appel est parti.\n"
-         "\n"
-         "Après une connexion directe, A\n"
-         "ajoute le service à l'annuaire.\n"
-         "\n"
-         "Le coût est un clin d'oeil : le\n"
-         "3615 coûtait 1,29 F la minute.\n"
-         "Paramètres (rubrique 4) : coût\n"
-         "et délai de retour.";
+  return tr("La session est terminée.\n"
+            "\n"
+            "ENVOI, ou quelques secondes\n"
+            "d'attente, ramène à la page d'où\n"
+            "l'appel est parti.\n"
+            "\n"
+            "Après une connexion directe, A\n"
+            "ajoute le service à l'annuaire.\n"
+            "\n"
+            "Le coût est un clin d'oeil : le\n"
+            "3615 coûtait 1,29 F la minute.\n"
+            "Paramètres (rubrique 4) : coût\n"
+            "et délai de retour.",
+            "The session is over.\n"
+            "\n"
+            "ENVOI, or a few seconds of\n"
+            "waiting, brings you back to the\n"
+            "page the call came from.\n"
+            "\n"
+            "After a direct connection, A\n"
+            "adds the service to the\n"
+            "directory.\n"
+            "\n"
+            "The cost is a nod to the past:\n"
+            "the French 3615 cost 1.29 F a\n"
+            "minute. Settings (section 4):\n"
+            "cost and return delay.",
+            "De sessie is afgelopen.\n"
+            "\n"
+            "ENVOI, of enkele seconden\n"
+            "wachten, brengt u terug naar de\n"
+            "pagina waar de oproep begon.\n"
+            "\n"
+            "Na een directe verbinding voegt\n"
+            "T de dienst toe aan de gids.\n"
+            "\n"
+            "De kosten zijn een knipoog: de\n"
+            "Franse 3615 kostte 1,29 F per\n"
+            "minuut. Instellingen (rubriek 4):\n"
+            "kosten en terugkeertijd.");
 }

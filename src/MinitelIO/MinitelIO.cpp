@@ -1,6 +1,7 @@
 #include "MinitelIO.h"
 
 #include "../config.h"
+#include "../Langue/Langue.h"
 
 namespace mio {
 
@@ -131,11 +132,11 @@ size_t utf8(uint32_t u, char* dest) {
 // ---------------------------------------------------------------- Identite
 
 const char* Identite::modele() const {
-  if (!valide) return "inconnu";
+  if (!valide) return tr("inconnu", "unknown", "onbekend");
   switch (type) {
     case 0x62: case 0x63: return "Minitel 1";
     case 0x72: return "Minitel 1 Dialogue";
-    case 0x73: return "Minitel 1 Couleur";
+    case 0x73: return tr("Minitel 1 Couleur", "Minitel 1 Colour", "Minitel 1 Kleur");
     case 0x64: case 0x66: return "Minitel 10";
     case 0x75: return "Minitel 1B";
     case 0x77: return "Minitel 10B";
@@ -143,7 +144,7 @@ const char* Identite::modele() const {
     case 0x7A: return "Minitel 12";
     case 0x79: return "Minitel 5";
   }
-  return "modèle inconnu";
+  return tr("modèle inconnu", "unknown model", "onbekend model");
 }
 
 const char* Identite::nomConstructeur() const {

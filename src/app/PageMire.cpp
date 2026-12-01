@@ -48,14 +48,16 @@ void PageMire::dessiner(pages::Moteur& mo) {
   bord(m, 4, 8, 0b110000, 34);
   charte::grand(m, 18, 6, "ESPTEL");
 
-  charte::texte(m, 11, 10, "Terminal réseau WiFi");
+  const char* sousTitre = tr("Terminal réseau WiFi", "WiFi network terminal", "WiFi-netwerkterminal");
+  charte::texte(m, 21 - static_cast<int>(strlen(sousTitre)) / 2, 10, sousTitre);
   charte::texte(m, 9, 11, "Telnet - WebSocket - SSH", charte::kLibelle);
 
   const mio::MinitelIO& io = mo.io();
   char t[48];
-  snprintf(t, sizeof(t), "%s détecté", io.identite().valide ? io.identite().modele() : "Minitel");
+  snprintf(t, sizeof(t), tr("%s détecté", "%s detected", "%s gevonden"),
+           io.identite().valide ? io.identite().modele() : "Minitel");
   charte::texte(m, 4, 14, t);
-  snprintf(t, sizeof(t), "%d bauds", io.vitesse());
+  snprintf(t, sizeof(t), tr("%d bauds", "%d baud", "%d baud"), io.vitesse());
   charte::texte(m, 37 - static_cast<int>(strlen(t)), 14, t);
   _etatAffiche = -1;
   charte::texte(m, 4, 24, "v" FIRMWARE_VERSION, charte::kLibelle);
@@ -73,9 +75,9 @@ void PageMire::dessinerReseau(pages::Moteur& mo) {
 
   Minitel& m = mo.ecran();
   dessinerInvite(m);
-  charte::texte(m, 4, 15, "Réseau", charte::kLibelle);
+  charte::texte(m, 4, 15, tr("Réseau", "Network", "Netwerk"), charte::kLibelle);
   if (e == reseau::Etat::NonConfigure) {
-    charte::texte(m, 12, 15, "non configuré");
+    charte::texte(m, 12, 15, tr("non configuré", "not set up", "niet ingesteld"));
     m.cancel();
     return;
   }
@@ -85,7 +87,9 @@ void PageMire::dessinerReseau(pages::Moteur& mo) {
   charte::effacer(m, 12, 15);  // le statut précédent peut être plus long
   charte::texte(m, 12, 15, t);
   const int pointsDebut = 12 + static_cast<int>(strlen(t));
-  const char* statut = e == reseau::Etat::Connecte ? "OK" : e == reseau::Etat::Echec ? "ECHEC" : "...";
+  const char* statut = e == reseau::Etat::Connecte ? "OK"
+                       : e == reseau::Etat::Echec  ? tr("ECHEC", "FAILED", "MISLUKT")
+                                                   : "...";
   const int statutCol = 38 - static_cast<int>(strlen(statut));
   if (statutCol - 1 > pointsDebut) {
     m.attributs(charte::kChamp);
@@ -102,7 +106,7 @@ void PageMire::dessinerReseau(pages::Moteur& mo) {
   m.print(statut);
   m.attributs(FIXE);
 
-  charte::texte(m, 4, 16, "Adresse", charte::kLibelle);
+  charte::texte(m, 4, 16, tr("Adresse", "Address", "Adres"), charte::kLibelle);
   const String ip = reseau::ip();
   charte::texte(m, 12, 16, ip.length() ? ip.c_str() : "-");
   m.cancel();
@@ -112,12 +116,13 @@ void PageMire::dessinerInvite(Minitel& m) {
   const bool choisir = sansReseau();
   m.newXY(4, 22);
   m.attributs(charte::kValeur);
-  m.print(choisir ? "Choisir un réseau    → " : "Accès au sommaire    → ");
+  m.print(choisir ? tr("Choisir un réseau    → ", "Choose a network     → ", "Kies een netwerk     → ")
+                  : tr("Accès au sommaire    → ", "Go to the main menu  → ", "Naar het hoofdmenu   → "));
   charte::touche(m, "ENVOI");
   if (choisir) {
     m.newXY(4, 23);
     m.attributs(charte::kValeur);
-    m.print("Aller au sommaire    → ");
+    m.print(tr("Aller au sommaire    → ", "Go to the main menu  → ", "Naar het hoofdmenu   → "));
     charte::touche(m, "SOMMAIRE");
   } else {
     charte::effacer(m, 1, 23);
@@ -143,13 +148,32 @@ void PageMire::tic(pages::Moteur& mo) {
 }
 
 const char* PageMire::aide() const {
-  return "Mire d'accueil.\n"
-         "\n"
-         "ENVOI ouvre le Sommaire, qui\n"
-         "s'ouvre aussi tout seul après\n"
-         "quelques secondes.\n"
-         "\n"
-         "Sans WiFi, la mire reste là :\n"
-         "ENVOI mène à la liste des\n"
-         "réseaux, SOMMAIRE au Sommaire.";
+  return tr("Mire d'accueil.\n"
+            "\n"
+            "ENVOI ouvre le Sommaire, qui\n"
+            "s'ouvre aussi tout seul après\n"
+            "quelques secondes.\n"
+            "\n"
+            "Sans WiFi, la mire reste là :\n"
+            "ENVOI mène à la liste des\n"
+            "réseaux, SOMMAIRE au Sommaire.",
+            "Welcome screen.\n"
+            "\n"
+            "ENVOI opens the main menu,\n"
+            "which also opens by itself\n"
+            "after a few seconds.\n"
+            "\n"
+            "Without WiFi the screen stays:\n"
+            "ENVOI leads to the list of\n"
+            "networks, SOMMAIRE to the menu.",
+            "Startscherm.\n"
+            "\n"
+            "ENVOI opent het hoofdmenu, dat\n"
+            "ook vanzelf opent na enkele\n"
+            "seconden.\n"
+            "\n"
+            "Zonder WiFi blijft het scherm:\n"
+            "ENVOI leidt naar de lijst van\n"
+            "netwerken, SOMMAIRE naar het\n"
+            "hoofdmenu.");
 }
